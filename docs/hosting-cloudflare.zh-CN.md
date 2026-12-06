@@ -45,7 +45,7 @@ Shell）是 Worker 的 assets。
 [open-artifacts-cloudflare-deploy](https://github.com/openartifactsai/open-artifacts-cloudflare-deploy)，一个模板仓库，
 它的 workflow 调用 [deploy kit](https://github.com/openartifactsai/open-artifacts-deploy-kit)。你的仓库里放一个
 `deployment.yaml`（版本 tag、域名、设置）；它的 Deploy workflow 构建这个版本，并用 Pulumi 创建同样的布局：D1 数据库、
-Worker、通配 DNS 记录和路由、cron 触发器。你的电脑上什么都不用运行。
+Worker、通配 DNS 记录和路由、cron 触发器。
 
 1. 创建一个 [Pulumi Cloud](https://app.pulumi.com/signup) 账号，用来保存部署状态，免费套餐就够了。
 2. 在模板仓库上点 **Use this template**，创建你的仓库。可以选私有（private）仓库。

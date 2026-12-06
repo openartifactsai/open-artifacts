@@ -50,7 +50,7 @@ This project automates the steps below:
 repository whose workflows call the [deploy kit](https://github.com/openartifactsai/open-artifacts-deploy-kit). Your
 repository holds a `deployment.yaml` (the release tag, the domains, the settings); its Deploy workflow builds that
 release and creates the same layout with Pulumi: the D1 database, the Worker, the wildcard DNS record and route, the
-cron trigger. Nothing runs on your computer.
+cron trigger.
 
 1. Create a [Pulumi Cloud](https://app.pulumi.com/signup) account, which keeps the deployment state. The free plan is
    enough.

@@ -170,6 +170,7 @@ CLI 可以看到完整列表。
 - [家里或办公室内网的站点](docs/hosting-lan.zh-CN.md)：不要域名，走 http。
 - [带域名的自有服务器站点](docs/hosting-server.zh-CN.md)：Docker Compose 加 Caddy、登录方式、AWS。
 - [Cloudflare 上的站点](docs/hosting-cloudflare.zh-CN.md)：一个 Worker，加 D1 和 Durable Objects。
+  - [用 GitHub Actions 部署](docs/hosting-cloudflare.zh-CN.md#用-github-actions-部署)：用一个模板仓库部署同样的站点。
 - [连接你的电脑和 Agent](docs/connecting-agents.zh-CN.md)：`open-artifacts site add`（或 `remote add`）、发布、自动发布新建的作品、安装时的
   预设、远程 MCP、仪表盘的数据。
 - [插件](docs/plugins.zh-CN.md)：接入公司账号登录、来自你自己服务的权限、操作规则、事件通知和邀请邮件；怎么用插件，怎么写插件。
