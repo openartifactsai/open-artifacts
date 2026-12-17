@@ -14,13 +14,12 @@
 //
 // Skipped (with the reason) when deploy/cloudflare has no node_modules.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch } from './lib/browser.mjs';
-import { DEPLOY, freePort, startWrangler, wranglerMissing, zipFolder } from './lib/cloudflare.mjs';
+import { buildSeparateWorkers, DEPLOY, freePort, startWrangler, wranglerMissing, zipFolder } from './lib/cloudflare.mjs';
 import { abilities } from './lib/host-page.mjs';
 import { requestWithHost } from './lib/http.mjs';
 import { startSignInProxy } from './lib/proxy.mjs';
@@ -45,30 +44,11 @@ function browserSkip() {
   return missing.length ? `the host's pages are not built (npm run build): no ${missing.join(', ')}` : false;
 }
 
-/**
- * Builds the Workers with the test plugins into `DIST`, and writes a wrangler config there (the paths of
- * `wrangler.jsonc`, relative to that folder; the build empties the folder, so it is written after).
- */
+/** Builds the Workers with the test plugins into `DIST`; answers the wrangler config to serve them with. */
 function buildWithPlugins() {
-  const built = spawnSync(process.execPath, ['build.mjs'], { cwd: DEPLOY, encoding: 'utf8', env: { ...process.env, OA_PLUGINS_MODULE: MODULE, OA_BUILD_DIST: DIST } });
-  if (built.status !== 0) throw new Error(`build failed:\n${built.stdout}\n${built.stderr}`);
-  assert.match(built.stdout, /host plugins from .*cloudflare-plugins\.mjs/);
-  const config = {
-    name: 'open-artifacts-e2e-plugins',
-    main: 'site/worker.js',
-    compatibility_date: '2026-11-01',
-    compatibility_flags: ['nodejs_compat', 'enable_request_signal', 'request_signal_passthrough'],
-    no_bundle: true,
-    base_dir: 'site',
-    rules: [{ type: 'CompiledWasm', globs: ['**/*.wasm'], fallthrough: false }],
-    assets: { directory: 'assets', binding: 'ASSETS', html_handling: 'none', not_found_handling: 'none', run_worker_first: ['/_open-artifacts/shell/index.html'] },
-    d1_databases: [{ binding: 'DB', database_name: 'open-artifacts', database_id: '00000000-0000-0000-0000-000000000000' }],
-    durable_objects: { bindings: [{ name: 'ROOMS', class_name: 'ArtifactObject' }, { name: 'HUB', class_name: 'SiteHubObject' }] },
-    migrations: [{ tag: 'v1', new_sqlite_classes: ['ArtifactObject', 'SiteHubObject'] }],
-  };
-  const file = path.join(DIST, 'wrangler.json');
-  fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
-  return file;
+  const { config, stdout } = buildSeparateWorkers({ dist: DIST, name: 'open-artifacts-e2e-plugins', env: { OA_PLUGINS_MODULE: MODULE } });
+  assert.match(stdout, /host plugins from .*cloudflare-plugins\.mjs/);
+  return config;
 }
 
 describe('cloudflare: host plugins bundled into the Worker, under wrangler dev', { skip: wranglerMissing() }, () => {

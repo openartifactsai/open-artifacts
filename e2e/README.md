@@ -1428,6 +1428,11 @@ suite becomes a source and the first dialog has none.
 - When two OIDC subjects have the same email address and only the second has verified it, the verified owner gets a separate admin account. The first person's existing session and a fresh sign-in both keep their member account without that email address.
 - Cloudflare Access with a team domain that does not resolve (`.invalid`, nothing reaches Cloudflare): an assertion signs nobody in, and the Worker's log has one `cloudflare access: assertion refused (keys: …)` line for two requests.
 
+**Cloudflare: a site Worker built from another entry** (`cloudflare-worker-entry.test.mjs`, no browser; `OA_WORKER_ENTRY` names `fixtures/cloudflare-worker-entry.mjs`, built into `deploy/cloudflare/dist-e2e-worker-entry`)
+
+- The entry is given as a path relative to the build's working directory. The route it adds answers with the version from `open-artifacts:build`; the product's health check still answers through the product's handler.
+- The rooms test Worker of the same build does not hold the entry.
+
 **Cloudflare: an artifact's object goes quiet** (`cloudflare-idle.test.mjs`, no browser; `wrangler dev` with `OA_DEBUG_STATS=1`)
 
 - One page left alone for 60 s: over an event stream the object stays the same instance, runs no SQL and only the two keep-alive timers. Over a WebSocket it must hibernate: the room's stats after the 60 s come from a new instance (`instance.id`) that took the socket over (`instance.resumedSockets` 1) and wrote no row, and no timer runs.

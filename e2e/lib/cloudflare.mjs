@@ -49,6 +49,33 @@ export function buildWorkers() {
 }
 
 /**
+ * Builds the Workers with the build variables in `env` into `dist`, a folder of the suite's own, so the
+ * `deploy/cloudflare/dist` the other suites serve is untouched. Writes a wrangler config there (the paths of
+ * `wrangler.jsonc`, relative to that folder; the build empties the folder, so it is written after). Answers the config's
+ * path and what the build printed; throws with the output when the build fails.
+ */
+export function buildSeparateWorkers({ dist, name, env }) {
+  const built = spawnSync(process.execPath, ['build.mjs'], { cwd: DEPLOY, encoding: 'utf8', env: { ...process.env, ...env, OA_BUILD_DIST: dist } });
+  if (built.status !== 0) throw new Error(`build failed:\n${built.stdout}\n${built.stderr}`);
+  const settings = {
+    name,
+    main: 'site/worker.js',
+    compatibility_date: '2026-11-01',
+    compatibility_flags: ['nodejs_compat', 'enable_request_signal', 'request_signal_passthrough'],
+    no_bundle: true,
+    base_dir: 'site',
+    rules: [{ type: 'CompiledWasm', globs: ['**/*.wasm'], fallthrough: false }],
+    assets: { directory: 'assets', binding: 'ASSETS', html_handling: 'none', not_found_handling: 'none', run_worker_first: ['/_open-artifacts/shell/index.html'] },
+    d1_databases: [{ binding: 'DB', database_name: D1_NAME, database_id: '00000000-0000-0000-0000-000000000000' }],
+    durable_objects: { bindings: [{ name: 'ROOMS', class_name: 'ArtifactObject' }, { name: 'HUB', class_name: 'SiteHubObject' }] },
+    migrations: [{ tag: 'v1', new_sqlite_classes: ['ArtifactObject', 'SiteHubObject'] }],
+  };
+  const config = path.join(dist, 'wrangler.json');
+  fs.writeFileSync(config, `${JSON.stringify(settings, null, 2)}\n`);
+  return { config, stdout: built.stdout };
+}
+
+/**
  * Starts `wrangler dev` in `deploy/cloudflare`; resolves once `ready(origin)` answers true. `vars` are passed with
  * `--var` (they win over `.dev.vars`), `config` picks the wrangler file. Answers `{ log(), stop() }`.
  *
