@@ -144,18 +144,21 @@ describe('waitForDevTools', () => {
 describe('closeBrowserAt', () => {
   /**
    * A DevTools server standing in for a browser: it answers `SystemInfo.getProcessInfo` with `pid` as the browser (an
-   * error when `pid` is null, nothing when it is undefined), and hangs up on `Browser.close`.
+   * error when `pid` is null, nothing when it is undefined), and hangs up on `Browser.close`. `late`: how long it takes
+   * over the connection, and over that answer, ms.
    */
-  async function devtools(pid: number | null | undefined): Promise<{ endpoint: string; asked: string[]; close: () => void }> {
+  async function devtools(pid: number | null | undefined, late: { connection?: number; answer?: number } = {}): Promise<{ endpoint: string; asked: string[]; close: () => void }> {
     const asked: string[] = [];
     const server = createServer();
-    server.on('upgrade', (request, socket, head) => {
+    server.on('upgrade', async (request, socket, head) => {
+      if (late.connection) await sleep(late.connection);
       const ws = acceptWebSocket(request, socket, head);
       if (!ws) return;
-      ws.handlers.message = (text) => {
+      ws.handlers.message = async (text) => {
         const { id, method } = JSON.parse(text) as { id: number; method: string };
         asked.push(method);
         if (method === 'Browser.close') return ws.close(1000);
+        if (late.answer) await sleep(late.answer);
         if (pid === null) ws.sendText(JSON.stringify({ id, error: { code: -32601, message: `'${method}' wasn't found` } }));
         else if (pid !== undefined) ws.sendText(JSON.stringify({ id, result: { processInfo: [{ type: 'renderer', id: 1 }, { type: 'browser', id: pid }] } }));
       };
@@ -181,7 +184,7 @@ describe('closeBrowserAt', () => {
   it('asks a browser that does not say what its process is to end all the same', async () => {
     const browser = await devtools(undefined);
     try {
-      await closeBrowserAt(browser.endpoint, 10000);
+      await closeBrowserAt(browser.endpoint, 10000, 5000, 200);
       assert.deepEqual(browser.asked, ['SystemInfo.getProcessInfo', 'Browser.close']);
     } finally {
       browser.close();
@@ -204,6 +207,25 @@ describe('closeBrowserAt', () => {
       child.kill('SIGKILL');
     }
   });
+
+  // 2026-12-17: on a busy Linux CI computer the browser was still running when this resolved. The time to hang up ran from
+  // the start, so it was over before the browser had said what its process is, or had even been asked to end.
+  for (const slow of ['connection', 'answer'] as const) {
+    it(`waits for the process of a browser whose ${slow} takes longer than waitMs`, async () => {
+      const { child } = node('setInterval(() => {}, 1000)');
+      await once(child, 'spawn');
+      const browser = await devtools(child.pid!, { [slow]: 600 });
+      try {
+        await closeBrowserAt(browser.endpoint, 200, 300);
+        assert.deepEqual(browser.asked, ['SystemInfo.getProcessInfo', 'Browser.close']);
+        if (child.exitCode === null && child.signalCode === null) await Promise.race([once(child, 'exit'), sleep(1000)]);
+        assert.ok(child.exitCode !== null || child.signalCode !== null, 'the process has ended');
+      } finally {
+        browser.close();
+        child.kill('SIGKILL');
+      }
+    });
+  }
 
   it('resolves when nothing serves the address, and on an address that is not one', async () => {
     const server = createServer();

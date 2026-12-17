@@ -93,29 +93,31 @@ export function waitForDevTools(wait: DevToolsWait): Promise<string> {
  * Asks the browser serving DevTools at `endpoint` to end (`Browser.close`), and resolves once its process has ended. A
  * browser hangs up a moment before its process ends, and its profile must not be removed in between: still ending, it
  * writes there again. Its process is the one DevTools names (`SystemInfo.getProcessInfo`), since it may be one this
- * process never started; one still running `exitMs` after hanging up is killed. Resolves after `waitMs` when the browser
- * does not hang up, at once when nothing listens there, and on hanging up when DevTools names no process. Never
- * rejects. Run this before stopping the child started: when the browser started itself again, the child has exited
- * already and stopping it reaches nothing.
+ * process never started; one still running `exitMs` after hanging up is killed. On a busy computer the browser may take
+ * seconds to take the connection and to name its process, so each has `answerMs`; the `waitMs` for hanging up start only
+ * when it has been asked to end. Resolves at once when nothing listens there, and on hanging up (or after `waitMs`) when
+ * DevTools names no process. Never rejects. Run this before stopping the child started: when the browser started itself
+ * again, the child has exited already and stopping it reaches nothing.
  */
-export function closeBrowserAt(endpoint: string, waitMs = 3000, exitMs = 5000): Promise<void> {
+export function closeBrowserAt(endpoint: string, waitMs = 3000, exitMs = 5000, answerMs = 10_000): Promise<void> {
   return new Promise<void>((resolve) => {
     let socket: WebSocket | undefined;
     let pid: number | null = null;
     let closing = false;
     let hungUp = false;
-    let unanswered: ReturnType<typeof setTimeout> | undefined;
-    const timer = setTimeout(() => hangUp(), waitMs);
+    // The one wait going on: for the connection, then for the browser's process, then for it to hang up.
+    let timer = setTimeout(() => hangUp(), answerMs);
     const askToClose = (): void => {
       if (closing || hungUp) return;
       closing = true;
+      clearTimeout(timer);
+      timer = setTimeout(hangUp, waitMs);
       socket!.send(JSON.stringify({ id: 2, method: 'Browser.close' }));
     };
     const hangUp = (): void => {
       if (hungUp) return;
       hungUp = true;
       clearTimeout(timer);
-      clearTimeout(unanswered);
       try {
         socket?.close();
       } catch {
@@ -134,7 +136,8 @@ export function closeBrowserAt(endpoint: string, waitMs = 3000, exitMs = 5000): 
       () => {
         socket!.send(JSON.stringify({ id: 1, method: 'SystemInfo.getProcessInfo' }));
         // A browser that does not answer is asked to end all the same.
-        unanswered = setTimeout(askToClose, 1000);
+        clearTimeout(timer);
+        timer = setTimeout(askToClose, answerMs);
       },
       { once: true },
     );
