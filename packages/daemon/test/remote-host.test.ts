@@ -382,14 +382,15 @@ test('with the daemon off, the cloud page answers, reads its agent offline, and 
   await waitFor(() => local(board, 'db/elements/laptop.json')?.includes('Bob version'));
   assert.match(readFileSync(join(rootOf(board), '_agent', 'conflicts', 'db', 'elements', 'laptop.json'), 'utf8'), /Agent version/);
   assert.match(onHost(board, 'db/elements/laptop.json') ?? '', /Bob version/);
-  const told = [...got, ...(await messages())];
-  assert.ok(
-    told.some((m) => m.includes('db/elements/laptop.json') && m.includes('_agent/conflicts')),
-    JSON.stringify(told),
-  );
+  // The notice follows the files, once the pass that wrote them is done.
+  await waitFor(async () => {
+    seen.push(...(await messages()));
+    return seen.some((m) => m.includes('db/elements/laptop.json') && m.includes('_agent/conflicts'));
+  });
   // Nothing comes twice.
   await new Promise((done) => setTimeout(done, 500));
-  assert.equal((await messages()).filter((m) => m.includes('While you were away')).length, 0);
+  seen.push(...(await messages()));
+  assert.equal(seen.filter((m) => m.includes('While you were away')).length, 1);
   void url;
 });
 
