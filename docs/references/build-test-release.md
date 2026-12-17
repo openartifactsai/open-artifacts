@@ -71,6 +71,11 @@ After a full build, `sh deploy/docker/stage.sh <empty-directory>` prepares the h
 the image. `packages/host/test/docker-stage.test.ts` compares the reference files remote MCP can read there with
 those in the checkout.
 
+After a full build, `npm run build` in `deploy/cloudflare` (its own `npm ci` first) bundles the Cloudflare Workers.
+`OA_WORKER_ENTRY=<file>` replaces the entry of the site Worker, `dist/site/worker.js`, and of no other. A relative path
+is resolved from the build's working directory. See
+[What the build does](../../deploy/cloudflare/README.md#what-the-build-does).
+
 ## Testing & verification
 
 ```bash

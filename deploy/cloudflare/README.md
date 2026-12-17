@@ -646,6 +646,8 @@ record on a zone, and two secrets that must be chosen by the person deploying. T
 - `OA_WORKER_ENTRY=<file>` bundles that file as `dist/site/worker.js` in place of `src/worker.ts`, for a Worker that wraps
   the product's classes, for example with more bindings or a router of its own. It is built with everything below, and may
   import `open-artifacts:build` and `open-artifacts:plugins`. Those classes are internal and can change in any release.
+  A relative path is resolved from the build's working directory, which is `deploy/cloudflare` under `npm run build`. The
+  rooms test Worker is not affected.
 - `node:fs` and `node:fs/promises` are replaced with the SQLite file system in `packages/host-cloudflare/src/fs`.
 - `node:zlib` is replaced with `packages/host-cloudflare/src/zlib.ts`. workerd's `inflateRaw` checks `maxOutputLength`
   against the buffer it grows rather than the bytes unpacked, so it refused a 52 KB file at its exact size.
