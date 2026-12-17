@@ -19,6 +19,9 @@ packages/daemon (local open-artifacts daemon, one per machine)
 
 ## Package map
 
+The runner uses Node 24 for the checkout and setup-node actions in CI and releases. The `node-version` input
+separately selects the Node version for project commands.
+
 The workspace type check reads source files. Ubuntu CI also builds the skill and runs `scripts/build-npm.mjs`,
 which emits JavaScript and declarations for the libraries in `dist/npm/`. Types used in inferred signatures
 across modules must be accessible to the declaration emitter, even inside a library's runtime.
