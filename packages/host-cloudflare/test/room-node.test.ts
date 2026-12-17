@@ -121,8 +121,8 @@ const wakes: unknown[] = [];
 const presenceChanges: string[] = [];
 const idled: string[] = [];
 
-function makeRoom(storage = testStorage(), name?: string, ws = fakePair(), extra: { idleCloseMs?: number; sseHeartbeatMs?: number } = {}) {
-  const room = new rooms.ArtifactRoom({ storage, id: { toString: () => name ?? 'x', ...(name ? { name } : {}) } }, { ASSETS: assets }, {
+function makeRoom(storage = testStorage(), name?: string, ws = fakePair(), { objectId, ...extra }: { idleCloseMs?: number; sseHeartbeatMs?: number; objectId?: string } = {}) {
+  const room = new rooms.ArtifactRoom({ storage, id: { toString: () => objectId ?? name ?? 'x', ...(name ? { name } : {}) } }, { ASSETS: assets }, {
     host: {
       async resolve(_id, token, _use, request) {
         const type = new URL(request.url).pathname.split('/')[1]!;
@@ -364,6 +364,23 @@ describe('the room in Node, on the SQLite file system', { skip: POSIX_ROOM }, ()
     }
     const { room } = makeRoom(testStorage(), 'newbad');
     await assert.rejects(room.create({ id: 'newbad', type: 'nope', title: 'x' }), (error: { code?: string }) => error.code === 'invalid_argument');
+  });
+
+  test('two objects with the same artifact id in one isolate keep their own folders and both stay up', async () => {
+    // Link publishes an artifact under its own id, so a Worker that serves several sites can hold the same id twice.
+    const a = makeRoom(testStorage(), 'twice', undefined, { objectId: 'object-a' });
+    const b = makeRoom(testStorage(), 'twice', undefined, { objectId: 'object-b' });
+    live.push(a, b);
+    const note = (text: string): Record<string, Uint8Array> => ({ ...folderFiles(SLIDES), 'note.txt': Buffer.from(text) });
+    const read = async ({ room }: typeof a): Promise<string> => new TextDecoder().decode((await room.readFile('note.txt'))!.bytes);
+    await a.room.seed('twice', note('of a'));
+    await b.room.seed('twice', note('of b'));
+    for (const made of [a, b]) assert.equal((await made.room.fetch(page('twice', 'slides/owner/_api/session'))).status, 200);
+    // What a request still running in the first object reads, now that the second is up: its own folder.
+    const { readFileSync: readIn } = await import('../src/fs/index.ts');
+    assert.equal(String(readIn(`${a.room.rootOf('twice')}/note.txt`)), 'of a');
+    assert.equal(String(readIn(`${b.room.rootOf('twice')}/note.txt`)), 'of b');
+    assert.deepEqual(await Promise.all([read(a), read(b)]), ['of a', 'of b']);
   });
 
   test('a new instance of the same object takes over its folder; destroy drops the storage', async () => {

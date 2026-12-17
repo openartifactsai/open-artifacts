@@ -1,8 +1,8 @@
 /**
  * The per-artifact object: one artifact's folder, its type server, and its pages' connections, as a Durable Object.
  *
- * The folder is the object's own SQLite, mounted at `/a/<id>` through the `node:fs` replacement (`fs/`); the artifact
- * is `/a/<id>/<id>` inside it (an import unpacks into a temp folder beside it and renames it in, so the mount holds
+ * The folder is the object's own SQLite, mounted at `/a/<object id>` through the `node:fs` replacement (`fs/`); the artifact
+ * is `/a/<object id>/<id>` inside it (an import unpacks into a temp folder beside it and renames it in, so the mount holds
  * both). The type server runs unchanged on top, in hosted mode, with its identity decisions taken from an injected
  * {@link RoomHost} (the Worker package backs it with the host core).
  *
@@ -203,7 +203,11 @@ export interface RoomStats {
   instance: { id: string; startedAt: number; resumedSockets: number };
 }
 
-/** A previous instance's teardown per artifact (an evicted object's successor runs it). */
+/**
+ * A previous instance's teardown per object (an evicted object's successor runs it). By the object's id and not the
+ * artifact's: one isolate can hold two objects with the same artifact id, when a Worker serves several sites from one
+ * namespace, and neither may end the other.
+ */
 const previous = new Map<string, () => Promise<void>>();
 /** The editors' mount, shared by every room in the isolate. */
 let assetsMount: Unmount | null = null;
@@ -272,9 +276,14 @@ export class ArtifactRoom {
     this.artifactId = known?.value ?? (state.id.name && ID_PATTERN.test(state.id.name) ? state.id.name : null);
   }
 
-  /** The artifact folder (`/a/<id>/<id>`). */
+  /** Where this object's storage is mounted in the isolate's file system (`/a/<object id>`). */
+  private mountRoot(): string {
+    return `/a/${this.state.id.toString()}`;
+  }
+
+  /** The artifact folder (`/a/<object id>/<id>`). */
   rootOf(id: string): string {
-    return `/a/${id}/${id}`;
+    return `${this.mountRoot()}/${id}`;
   }
 
   /* ---------------------------------------------------------------------- */
@@ -637,10 +646,9 @@ export class ArtifactRoom {
 
   /** Stops the type server and deletes everything this object stored. */
   async destroy(): Promise<void> {
-    const id = this.artifactId;
     await this.teardown();
     this.sockets.closeAll();
-    if (id) previous.delete(id);
+    previous.delete(this.state.id.toString());
     const backend = this.folder?.backend;
     backend?.drop();
     this.folder = null;
@@ -882,9 +890,10 @@ export class ArtifactRoom {
   private async start(): Promise<void> {
     const id = this.requireId();
     // An earlier instance of this object (evicted) left its server and mount in the isolate: end them first.
-    await previous.get(id)?.();
+    const objectId = this.state.id.toString();
+    await previous.get(objectId)?.();
     assetsMount ??= mountAssets(ASSETS_ROOT, (request) => this.env.ASSETS.fetch(request), ASSETS_BASE);
-    this.folder = mount(`/a/${id}`, this.state.storage);
+    this.folder = mount(this.mountRoot(), this.state.storage);
     const host = this.host;
     const appOrigin = host.appOrigin();
     const hosting: TypeServerHosting = {
@@ -959,7 +968,7 @@ export class ArtifactRoom {
     // Run by a later instance of this object (this one was evicted): the sockets are the platform's and that instance
     // resumes them, so this one lets go of them without closing any.
     const teardown = (): Promise<void> => this.teardown({ succeeded: true });
-    previous.set(id, teardown);
+    previous.set(objectId, teardown);
   }
 
   /** Stops the type server and unmounts the folder (the storage stays). `succeeded`: a later instance took over. */
