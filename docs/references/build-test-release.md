@@ -147,7 +147,7 @@ daemon under test does not look for the command lines of Paseo and Orca, apps th
 offers or starts a session in one running on the machine (`hostProgram` in `packages/daemon/src/host-starters.ts`), nor does it fetch release notes from the web. A
 test that needs one gives the daemon a stand-in (`DaemonOptions.hostStarters`, or the variable pointed at a script).
 
-CI and release workflows pin `actions/checkout` and `actions/setup-node` to v6 commits that run on Node 24.
+CI and release workflows use `actions/checkout@v7` and `actions/setup-node@v7`, which run on Node 24.
 
 Check (`.github/workflows/ci.yml`) and Check (Windows) (`.github/workflows/ci-windows.yml`) run `npm ci`,
 `npm run build` and `npm run check` on Node 24 for every pull request and push to `main`. Ubuntu then runs

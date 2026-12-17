@@ -43,7 +43,7 @@ cd apps/desktop && npm run package:release      # Developer ID signed, notarized
 
 Node.js **22.18+** is required.
 
-Keep the `actions/checkout` and `actions/setup-node` commit pins in sync across CI and release workflows.
+Use major version tags for GitHub Actions across CI and release workflows.
 
 Check (`.github/workflows/ci.yml`) and Check (Windows) (`ci-windows.yml`) run `npm ci`, `npm run build` and
 `npm run check` on Node 24 for every pull request and push to `main`. Ubuntu also runs `node scripts/build-skill.mjs`

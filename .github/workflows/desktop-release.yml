@@ -48,14 +48,14 @@ jobs:
             echo 'Publication requires an existing desktop tag'
             exit 1
           fi
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           fetch-depth: 0
           persist-credentials: false
       - name: Require trusted main ancestry before running repository code
         run: git merge-base --is-ancestor HEAD origin/main
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
@@ -126,7 +126,7 @@ jobs:
       - name: Remove signing and notarization credentials
         if: always() && steps.credentials.outcome != 'skipped'
         run: node apps/desktop/scripts/macos-ci-keychain.ts cleanup
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+      - uses: actions/upload-artifact@v7
         if: success() && env.RELEASE_MODE != 'validate'
         with:
           name: open-artifacts-desktop-macos-arm64
@@ -167,14 +167,14 @@ jobs:
       - run: |
           git config --global core.autocrlf false
           git config --global core.eol lf
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           fetch-depth: 0
           persist-credentials: false
       - name: Require trusted main ancestry before running repository code
         run: git merge-base --is-ancestor HEAD origin/main
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
@@ -223,7 +223,7 @@ jobs:
         if: env.RELEASE_MODE != 'validate'
         working-directory: apps/desktop
         run: npm run test:packaged
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+      - uses: actions/upload-artifact@v7
         if: success() && env.RELEASE_MODE != 'validate'
         with:
           name: open-artifacts-desktop-windows-x64
@@ -244,12 +244,12 @@ jobs:
       contents: write
       actions: read
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.build.outputs.source_commit }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           package-manager-cache: false
