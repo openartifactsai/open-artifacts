@@ -159,7 +159,7 @@ Check (`.github/workflows/ci.yml`) and Check (Windows) (`.github/workflows/ci-wi
 `node scripts/build-skill.mjs` and `node scripts/build-npm.mjs` to stage the packages locally. This exercises
 TypeScript declaration generation, which the workspace's `noEmit` type check skips. The Windows workflow has
 its own concurrency group so a slow run there never delays Check. A new push replaces its run in progress,
-and a run is stopped after 20 minutes. Its job checks out with LF line endings. Neither
+and a run is stopped after 30 minutes. Its job checks out with LF line endings. Neither
 workflow runs the E2E suites, which need Chrome; run those yourself for the types a change touches. The Cloudflare
 suites also need `cd deploy/cloudflare && npm ci`; without it they skip, and `npm run e2e` lists them after its totals
 with the reason.

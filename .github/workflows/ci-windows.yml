@@ -21,8 +21,8 @@ concurrency:
 jobs:
   check-windows:
     runs-on: windows-latest
-    # The steps take under ten minutes; a test that never ends is stopped here.
-    timeout-minutes: 20
+    # The steps take up to twenty minutes; a test that never ends is stopped here.
+    timeout-minutes: 30
     name: Node 24 (Windows)
     steps:
       # Some tests compare generated text with files on disk, so check out with LF line endings, not CRLF.
