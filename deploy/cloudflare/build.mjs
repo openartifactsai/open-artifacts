@@ -34,6 +34,9 @@ const pkg = join(repo, 'packages/host-cloudflare/src');
 const fsDir = join(pkg, 'fs') + '/';
 // OA_BUILD_DIST builds into another folder (a test's Worker with other plugins, beside the one `wrangler dev` serves).
 const dist = process.env.OA_BUILD_DIST?.trim() ? resolve(process.env.OA_BUILD_DIST.trim()) : join(here, 'dist');
+// OA_WORKER_ENTRY bundles another entry as the product Worker: one that wraps the classes of worker.ts (more bindings,
+// another router). It may import `open-artifacts:build` and `open-artifacts:plugins`, as worker.ts does.
+const workerEntry = process.env.OA_WORKER_ENTRY?.trim() ? resolve(process.env.OA_WORKER_ENTRY.trim()) : join(pkg, 'worker.ts');
 const server = join(repo, 'dist/server');
 const daemon = join(repo, 'dist/daemon');
 const wasm = join(repo, 'packages/wasm-sheets/generated/open_artifacts_sheets_bg.wasm');
@@ -182,7 +185,7 @@ const info = await buildInfo();
 
 async function bundle(entry, outfile) {
   const result = await esbuild.build({
-    entryPoints: [join(pkg, entry)],
+    entryPoints: [resolve(pkg, entry)],
     bundle: true,
     format: 'esm',
     platform: 'node',
@@ -221,7 +224,7 @@ async function bundle(entry, outfile) {
   console.log(`build: ${relative(here, outfile)} ${(out.bytes / 1024 / 1024).toFixed(1)} MB from ${Object.keys(result.metafile.inputs).length} files; built-ins left to workerd: ${builtins.join(' ')}`);
 }
 
-await bundle('worker.ts', join(dist, 'site', 'worker.js'));
+await bundle(workerEntry, join(dist, 'site', 'worker.js'));
 await bundle('dev-worker.ts', join(dist, 'rooms', 'worker.js'));
 
 const assets = join(dist, 'assets/_open-artifacts');

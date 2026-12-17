@@ -643,6 +643,9 @@ record on a zone, and two secrets that must be chosen by the person deploying. T
   `find_additional_modules`, which is on by default with `no_bundle`, and the rules include `.html`, `.txt` and `.wasm`.
   So the static assets, `dist/assets/`, and the other Worker are sibling folders outside it. Both configs set
   `base_dir` explicitly.
+- `OA_WORKER_ENTRY=<file>` bundles that file as `dist/site/worker.js` in place of `src/worker.ts`, for a Worker that wraps
+  the product's classes, for example with more bindings or a router of its own. It is built with everything below, and may
+  import `open-artifacts:build` and `open-artifacts:plugins`. Those classes are internal and can change in any release.
 - `node:fs` and `node:fs/promises` are replaced with the SQLite file system in `packages/host-cloudflare/src/fs`.
 - `node:zlib` is replaced with `packages/host-cloudflare/src/zlib.ts`. workerd's `inflateRaw` checks `maxOutputLength`
   against the buffer it grows rather than the bytes unpacked, so it refused a 52 KB file at its exact size.
