@@ -5,6 +5,7 @@
  * scheme, an empty artifact and a page that throws, a page that writes on load, and an open view that sees nothing.
  */
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, request, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -12,6 +13,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { archiveIncludes, installedTypeCsp, linkSynced, PREVIEW_ACTION } from '@openartifactsai/protocol';
+import { stopChild } from '../src/child.ts';
+import { closeBrowserAt, removeProfile, waitForDevTools } from '../src/chrome.ts';
 import { FrameSite, frameActions, mountFrameSite } from '../src/frame/index.ts';
 import { localFrameActions, SNAPSHOTS_KEPT } from '../src/frame/snapshot-action.ts';
 import { TypeApi, TypeServer } from '../src/index.ts';
@@ -154,6 +157,30 @@ const WRITING_PAGE =
   ' document.body.style.background = wrote ? "rgb(220,10,10)" : "rgb(10,200,30)"; })();' +
   '</script></body></html>';
 
+/**
+ * Starts Chrome once on an empty page and ends it. The first start on a CI computer can be slow, and a preview has 25 s
+ * for everything, the start included (2026-12-17: three Windows runs failed that way). It has a profile of its own and
+ * asks nothing of the site the tests look at. The time it took is printed, to tell a slow start from a slow page.
+ */
+async function startChromeOnce(chrome: string): Promise<void> {
+  const profile = mkdtempSync(join(tmpdir(), 'open-artifacts-chrome-first-'));
+  const started = Date.now();
+  const seconds = (): string => ((Date.now() - started) / 1000).toFixed(1);
+  const child = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []), 'about:blank'], { stdio: 'ignore' });
+  child.on('error', () => undefined);
+  try {
+    const endpoint = await waitForDevTools({ child, profile, stderr: () => '', timeoutMs: 60_000 });
+    console.log(`Chrome's first start took ${seconds()} s`);
+    await closeBrowserAt(endpoint);
+  } catch (error) {
+    // The tests start their own, and say what is wrong.
+    console.log(`Chrome's first start failed after ${seconds()} s: ${(error as Error).message}`);
+  } finally {
+    await stopChild(child, { graceMs: 0, settleMs: 3000 });
+    removeProfile(profile);
+  }
+}
+
 describe('frame-host snapshot', () => {
   let tmp: string;
   let typeDir: string;
@@ -166,6 +193,7 @@ describe('frame-host snapshot', () => {
   const calls: { path: string; body: unknown }[] = [];
 
   before(async () => {
+    if (CHROME) await startChromeOnce(CHROME);
     tmp = mkdtempSync(join(tmpdir(), 'open-artifacts-frame-snapshot-'));
     typeDir = join(tmp, 'page');
     mkdirSync(typeDir, { recursive: true });
