@@ -4,12 +4,12 @@
  * that cannot be read is no error the person has to fix: they type a model's name instead.
  */
 
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HarnessGenerate, HarnessModelListOutput, ModelCatalogEntry } from '@openartifactsai/protocol';
 import { HARNESS_MODEL } from '@openartifactsai/model-gateway';
-import { runCli } from './process.ts';
+import { removeRunFolder, runCli } from './process.ts';
 import { childEnv, cliProgram, stderrTail } from './provider.ts';
 
 /** How long a list is kept, ms. */
@@ -193,7 +193,7 @@ export class ModelCatalog {
             : `It listed no models${said ? `: ${said}` : '.'}`;
       return { models: [], at, error: why };
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      await removeRunFolder(dir);
     }
   }
 }

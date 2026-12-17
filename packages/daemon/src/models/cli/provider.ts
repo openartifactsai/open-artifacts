@@ -21,7 +21,7 @@
  * with `estimated: true`, so the usage record says `estimated`).
  */
 
-import { accessSync, constants, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cancelled, SampleFailure, type ModelProvider, type ProviderDescription, type RoundRequest, type RoundResult } from '@openartifactsai/model-gateway';
@@ -30,7 +30,7 @@ import { fillEnv, isFile, nudgeProgram } from '../../nudge.ts';
 import { buildArgs, effortsOf, takesSystem } from './args.ts';
 import { cliError, outputParser, streams, type CliEvent } from './parsers/index.ts';
 import { renderPrompt } from './prompt.ts';
-import { runCli } from './process.ts';
+import { removeRunFolder, runCli } from './process.ts';
 
 /** {@link createCliProvider}'s options. */
 export interface CliProviderOptions {
@@ -267,7 +267,7 @@ export function createCliProvider(profileName: string, generate: HarnessGenerate
         };
         return result;
       } finally {
-        rmSync(dir, { recursive: true, force: true });
+        await removeRunFolder(dir);
       }
     },
   };

@@ -169,6 +169,20 @@ test('a command that ends by itself takes along what it started in its group and
   assert.ok(await gone(got.worker as number), 'the helper it left running ended with it');
 });
 
+// A folder without write permission keeps what is in it; not on Windows, and not for root.
+test('a folder that cannot be removed does not lose the answer', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
+  const { generate, report } = fake({ FAKE_LINES: JSON.stringify([delta('done'), resultLine('done')]) });
+  const tmpRoot = tempDir('open-artifacts-cli-root-');
+  try {
+    const provider = createCliProvider('fake', generate, { label: 'Fake', tmpRoot });
+    const result = await provider.round(request(), (text) => text && chmodSync(tmpRoot, 0o555), new AbortController().signal);
+    assert.equal(result.text, 'done');
+    assert.equal(existsSync(String(report().cwd)), true, 'the folder could not be removed');
+  } finally {
+    chmodSync(tmpRoot, 0o755);
+  }
+});
+
 const runOptions = (extra: Partial<CliRunOptions>): CliRunOptions => ({
   command: process.execPath,
   args: [],
