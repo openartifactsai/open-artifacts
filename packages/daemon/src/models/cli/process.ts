@@ -93,7 +93,11 @@ function track(pid: number): void {
  * not replace the run's answer with an error.
  */
 export async function removeRunFolder(dir: string): Promise<void> {
-  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined);
+  try {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch {
+    // ignore: the folder stays in the temporary directory
+  }
 }
 
 export function runCli(options: CliRunOptions): Promise<CliRunOutcome> {
