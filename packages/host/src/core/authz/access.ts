@@ -54,12 +54,12 @@ export function refKey(ref: PrincipalRef): string {
 }
 
 async function loadUser(catalog: Catalog, config: Pick<HostConfig, 'owners'>, id: string, options: CurrentRoleOptions): Promise<UserPrincipal | null> {
-  const record = await catalog.getUser(id);
+  // At the same time: one round trip, not two (the groups are only used for a user found and enabled).
+  const [record, groups] = await Promise.all([catalog.getUser(id), options.groupsOf?.(id)]);
   if (!record || record.disabledAt !== null) return null;
   const email = record.email ?? undefined;
   // A site owner by configuration is an admin even before the catalog says so (a verified address only).
   const configured = !!email && record.emailVerified && config.owners.includes(email.toLowerCase());
-  const groups = options.groupsOf ? await options.groupsOf(id) : undefined;
   return {
     kind: 'user',
     id: record.id,
@@ -116,21 +116,23 @@ async function computeAccess(
   now: Date,
   options: CurrentRoleOptions,
 ): Promise<{ access: CurrentAccess | null; artifact: ArtifactRow | undefined; changesAt: number | null; principal?: Principal; role?: ArtifactRole | null }> {
-  const artifact = await catalog.getArtifact(artifactId);
-  if (!artifact) return { access: null, artifact, changesAt: null };
-  const principal = await loadPrincipal(catalog, config, ref, options);
-  if (!principal) return { access: null, artifact, changesAt: null };
+  // The reads go in two rounds, each made at once (each a round trip on D1). The grants and links are read after the
+  // artifact row, so an answer is never older than the `grants_version` it is kept under (`AccessCache.role`).
+  const [artifact, principal] = await Promise.all([catalog.getArtifact(artifactId), loadPrincipal(catalog, config, ref, options)]);
+  if (!artifact || !principal) return { access: null, artifact, changesAt: null };
   const person = principal.kind === 'agent' ? principal.user : principal;
-  const grants: GrantRecord[] = person.kind === 'user' ? await catalog.listGrants(artifactId) : [];
-  // Decision 20: the links a signed-in user opened count for them as for a guest.
-  const userLinks = person.kind === 'user' ? (await catalog.listUserGuests(person.id, artifactId)).map((g) => g.linkId) : [];
-  const links: LinkRecord[] = person.kind === 'guest' || userLinks.length > 0 ? await catalog.listLinks(artifactId) : [];
-  // What the folder it is in gives a signed-in person (its owner and admins are owners already; the trash gives none).
-  const inFolder =
+  const [grants, userGuests, inFolder, forGuest] = await Promise.all([
+    person.kind === 'user' ? catalog.listGrants(artifactId) : ([] as GrantRecord[]),
+    // Decision 20: the links a signed-in user opened count for them as for a guest.
+    person.kind === 'user' ? catalog.listUserGuests(person.id, artifactId) : [],
+    // What the folder it is in gives a signed-in person (its owner and admins are owners already; the trash gives none).
     person.kind === 'user' && person.id !== artifact.ownerUser && person.siteRole !== 'admin' && artifact.trashedAt === null
-      ? await catalog.folderAccessFor(artifactId, { id: person.id, email: person.email ?? null, emailVerified: person.emailVerified === true, ...(person.groups ? { groups: person.groups } : {}) })
-      : null;
-  const forGuest = person.kind === 'guest' && person.folder && artifact.trashedAt === null ? await folderGuestFacts(catalog, artifactId, person.link) : null;
+      ? catalog.folderAccessFor(artifactId, { id: person.id, email: person.email ?? null, emailVerified: person.emailVerified === true, ...(person.groups ? { groups: person.groups } : {}) })
+      : null,
+    person.kind === 'guest' && person.folder && artifact.trashedAt === null ? folderGuestFacts(catalog, artifactId, person.link) : null,
+  ]);
+  const userLinks = userGuests.map((g) => g.linkId);
+  const links: LinkRecord[] = person.kind === 'guest' || userLinks.length > 0 ? await catalog.listLinks(artifactId) : [];
   const facts = inFolder ?? forGuest;
   const folder = facts?.folderId ? folderRoles(person, facts.facts, config, now)(facts.folderId) : null;
   const role = effectiveRole(principal, artifact, grants, config, { links, userLinks, now, folder });

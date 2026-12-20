@@ -383,3 +383,27 @@ it('on one domain only an admin gets the built-in editors, without a published t
     await app.close();
   }
 });
+
+describe('the lists read the person again', () => {
+  // The session gives who asks; the artifact and folder lists then load them as the catalog and the site's settings
+  // have them now. A verified address in OA_OWNERS is a site admin (owner of everything) before their record says so.
+  it('a configured owner whose record still says member is owner of what is shared with them, in both lists', async () => {
+    const app = await makeApp({ env: { OA_OWNERS: 'root@example.com' } });
+    try {
+      const bob = await app.person('Bob');
+      const root = await app.person('Root');
+      assert.equal(root.user.siteRole, 'member');
+      const board = await app.artifact(bob.user, { title: 'Shared' });
+      await app.catalog.upsertGrant({ artifactId: board.id, subjectKind: 'user', subject: root.user.id, role: 'viewer', createdBy: bob.user.id });
+      const folder = await app.catalog.createFolder({ name: 'Plans', createdBy: bob.user.id });
+      await app.catalog.upsertFolderGrant({ folderId: folder.id, subjectKind: 'user', subject: root.user.id, role: 'viewer', createdBy: bob.user.id });
+
+      const artifacts = (await (await app.fetch('/api/open-artifacts.artifacts', { cookie: root.cookie })).json()) as { artifacts: ArtifactView[] };
+      assert.deepEqual(artifacts.artifacts.map((view) => [view.title, view.role]), [['Shared', 'owner']]);
+      const folders = (await (await app.fetch('/api/open-artifacts.folders', { cookie: root.cookie })).json()) as { folders: Array<{ id: string; role: string }> };
+      assert.deepEqual(folders.folders.map((view) => [view.id, view.role]), [[folder.id, 'owner']]);
+    } finally {
+      await app.close();
+    }
+  });
+});
