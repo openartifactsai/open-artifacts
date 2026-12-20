@@ -172,6 +172,7 @@ interface SessionRow {
   subject: string | null;
   per_request: number | null;
 }
+const SESSION_COLUMNS = ['id_hash', 'user_id', 'created_at', 'seen_at', 'expires_at', 'user_agent', 'provider', 'subject', 'per_request'] as const satisfies ReadonlyArray<keyof SessionRow>;
 interface ArtifactDbRow {
   id: string;
   type: string;
@@ -768,6 +769,21 @@ export class Catalog {
       [await sha256Hex(token), this.#iso()],
     );
     return row && toSession(row);
+  }
+
+  /**
+   * {@link findSession} with the session's user and the user's groups ({@link userGroups}), in one query: what a
+   * signed-in request needs to know who it is. Undefined in the same cases (no such session, expired, user disabled).
+   */
+  async findSessionUser(token: string): Promise<{ session: SessionRecord; user: UserRecord; groups: string[] } | undefined> {
+    // The user's columns as they are; the session's renamed, since both tables have `created_at`.
+    const row = await this.driver.get<UserRow & { groups_json: string | null } & { [K in keyof SessionRow as `s_${K}`]: SessionRow[K] }>(
+      `SELECT u.*, ${SESSION_COLUMNS.map((column) => `s.${column} AS s_${column}`).join(', ')} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ? AND s.expires_at > ? AND u.disabled_at IS NULL`,
+      [await sha256Hex(token), this.#iso()],
+    );
+    if (!row) return undefined;
+    const session = Object.fromEntries(SESSION_COLUMNS.map((column) => [column, row[`s_${column}`]])) as unknown as SessionRow;
+    return { session: toSession(session), user: toUser(row), groups: parseJson<string[]>(row.groups_json ?? null, []) };
   }
 
   /** Marks a session seen and extends it to `ttlMs` from now (rolling expiry). */

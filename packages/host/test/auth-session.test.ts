@@ -42,6 +42,37 @@ test('resolvePrincipal: a user by session cookie, with groups', async () => {
   assert.equal(principal.kind === 'user' && principal.siteRole, 'member');
 });
 
+test('a signed-in request is known in one catalog query (session, user and groups), and a change shows on the next', async () => {
+  const { userId, token } = await session('Una');
+  const driver = host.catalog.driver as unknown as Record<'all' | 'get' | 'run' | 'batch', (...args: unknown[]) => Promise<unknown>>;
+  const originals = { all: driver.all, get: driver.get, run: driver.run, batch: driver.batch };
+  let queries = 0;
+  for (const name of ['all', 'get', 'run', 'batch'] as const) {
+    const original = originals[name].bind(driver);
+    driver[name] = (...args: unknown[]) => {
+      queries++;
+      return original(...args);
+    };
+  }
+  const groupsNow = async (): Promise<string[] | undefined> => {
+    queries = 0;
+    const principal = await resolvePrincipal(req(cookie({ oa_session: token })), host.ctx);
+    assert.equal(queries, 1, 'one query');
+    return principal.kind === 'user' ? (principal.groups ?? []) : undefined;
+  };
+  try {
+    assert.deepEqual(await groupsNow(), []);
+    await host.catalog.setUserGroups(userId, 'oidc:corp', ['oidc:corp:eng']);
+    assert.deepEqual(await groupsNow(), ['oidc:corp:eng']);
+    await host.catalog.setUserGroups(userId, 'oidc:corp', []);
+    assert.deepEqual(await groupsNow(), []);
+    await host.catalog.disableUser(userId);
+    assert.equal(await groupsNow(), undefined, 'a disabled user is anonymous at once');
+  } finally {
+    Object.assign(driver, originals);
+  }
+});
+
 test('sessions roll: touched (and the cookie re-sent) at most once an hour, 30 days from the last use', async () => {
   const { token } = await session();
   const first = await authenticate(req(cookie({ oa_session: token })), host.ctx);

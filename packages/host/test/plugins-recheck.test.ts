@@ -152,6 +152,40 @@ test('one request asks the plugin once, however many times it is authenticated o
   }
 });
 
+test('the groups a request goes by are read after the plugin is asked again, not before', async () => {
+  // What happens while the plugin answers (another sign-in of the same person, say) counts for this request.
+  let whileAsked: () => Promise<void> = async () => undefined;
+  const base = headerAuth;
+  const app = await makeApp({
+    env: { OA_SIGNUP: 'open', PROXY_SECRET: SECRET },
+    plugins: [{ plugin: { ...base, auth: { async authenticate(...args: unknown[]) { await whileAsked(); return base.auth.authenticate(...args); } } }, config: { secret: { env: 'PROXY_SECRET' } } }],
+  });
+  try {
+    const first = await me(app, proxy('ada@example.com'));
+    const cookie = `oa_session=${first.cookies.oa_session}`;
+    const ada = (await app.catalog.findUserByEmail('ada@example.com'))!;
+    const bob = await app.person('Bob');
+    const board = await app.artifact(bob.user, { title: 'For design' });
+    await app.catalog.upsertGrant({ artifactId: board.id, subjectKind: 'group', subject: 'oidc:corp:design', role: 'viewer', createdBy: bob.user.id });
+    const titles = async (): Promise<string[]> => {
+      const response = await app.fetch('/api/open-artifacts.artifacts', { cookie, headers: proxy('ada@example.com') });
+      assert.equal(response.status, 200);
+      return ((await response.json()) as { artifacts: Array<{ title: string }> }).artifacts.map((a) => a.title);
+    };
+    assert.deepEqual(await titles(), []);
+    whileAsked = async () => {
+      await app.catalog.setUserGroups(ada.id, 'oidc:corp', ['oidc:corp:design']);
+    };
+    assert.deepEqual(await titles(), ['For design'], 'the group given while the plugin answered counts at once');
+    whileAsked = async () => {
+      await app.catalog.setUserGroups(ada.id, 'oidc:corp', []);
+    };
+    assert.deepEqual(await titles(), [], 'and one taken away');
+  } finally {
+    await app.close();
+  }
+});
+
 const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
 function mint(claims: Record<string, unknown>): string {
   const body = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ iss: ISSUER, exp: Math.floor(Date.now() / 1000) + 3600, ...claims })}`;

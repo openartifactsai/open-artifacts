@@ -184,6 +184,28 @@ test('sessions: create, find valid, touch, expire, revoke', async () => {
   assert.equal(await catalog.findSession(b.token), undefined);
 });
 
+test('findSessionUser: the session with its user and groups, in the cases findSession finds it', async () => {
+  const id = await owner('Joined');
+  await catalog.setUserGroups(id, 'oidc:corp', ['oidc:corp:eng']);
+  const { token, session } = await catalog.createSession({ userId: id, ttlMs: HOUR, userAgent: 'test', provider: 'plugin:proxy', subject: 'joined', perRequest: true });
+  const found = await catalog.findSessionUser(token);
+  assert.deepEqual(found?.session, session, 'the session as findSession has it (not the user’s created_at)');
+  assert.deepEqual(found?.session, await catalog.findSession(token));
+  assert.deepEqual(found?.user, await catalog.getUser(id));
+  assert.deepEqual(found?.groups, ['oidc:corp:eng']);
+  assert.equal(await catalog.findSessionUser('wrong'), undefined);
+
+  const plain = await catalog.createSession({ userId: await owner('NoGroups'), ttlMs: HOUR });
+  assert.deepEqual((await catalog.findSessionUser(plain.token))?.groups, []);
+  advance(HOUR + 1);
+  assert.equal(await catalog.findSessionUser(plain.token), undefined, 'expired');
+
+  const fresh = await catalog.createSession({ userId: id, ttlMs: HOUR });
+  assert.ok(await catalog.findSessionUser(fresh.token));
+  await catalog.disableUser(id);
+  assert.equal(await catalog.findSessionUser(fresh.token), undefined, 'the user is disabled');
+});
+
 test('artifacts: create, get, list owned and shared, touch, trash and restore, access, settings', async () => {
   const me = await owner('Me');
   const other = await owner('Other');

@@ -69,9 +69,9 @@ export interface Authentication {
   refused?: SignInRefusal;
 }
 
-/** A user record as a principal. */
-export async function userPrincipal(user: UserRecord, ctx: BaseCtx): Promise<UserPrincipal> {
-  const groups = await ctx.catalog.userGroups(user.id);
+/** A user record as a principal, with the user's groups (read now unless given: read with the record). */
+export async function userPrincipal(user: UserRecord, ctx: BaseCtx, known?: readonly string[]): Promise<UserPrincipal> {
+  const groups = known ? [...known] : await ctx.catalog.userGroups(user.id);
   return {
     kind: 'user',
     id: user.id,
@@ -334,8 +334,12 @@ async function signedIn(request: Request, ctx: BaseCtx): Promise<SignedIn> {
   let asked: string | undefined;
   let recheckFailed = false;
   if (sessionToken) {
-    const session = await catalog.findSession(sessionToken);
-    let user = session ? await catalog.getUser(session.userId) : undefined;
+    // One query: the session, its user and the user's groups.
+    const found = await catalog.findSessionUser(sessionToken);
+    const session = found?.session;
+    let user = found?.user;
+    // Read again when a plugin is asked below: that may take seconds, and the groups must be as they are after it.
+    let groups = found?.groups;
     if (session && user && presented) {
       // The session is someone else's than the one the platform signed in now (another person on this browser): it ends.
       const known = await catalog.findIdentity(presented.provider, presented.subject);
@@ -347,6 +351,7 @@ async function signedIn(request: Request, ctx: BaseCtx): Promise<SignedIn> {
     if (session && user && !presented && session.perRequest && session.provider && ctx.plugins) {
       // A session a plugin's `auth.authenticate` made holds only while that plugin still says the same person.
       const answer = await ctx.plugins.recheck(session.provider, request);
+      if (answer.kind !== 'skip') groups = undefined;
       if (answer.kind === 'failed') {
         // The plugin could not say (threw, timed out): anonymous for this request, the session kept for the next.
         user = undefined;
@@ -361,7 +366,7 @@ async function signedIn(request: Request, ctx: BaseCtx): Promise<SignedIn> {
       }
     }
     if (session && user && !user.disabledAt) {
-      const result: SignedIn = { principal: await userPrincipal(user, ctx), invalid, sessionId: session.idHash };
+      const result: SignedIn = { principal: await userPrincipal(user, ctx, groups), invalid, sessionId: session.idHash };
       if (now - Date.parse(session.seenAt) >= SESSION_TOUCH_MS) {
         await catalog.touchSession(session.idHash, SESSION_TTL_MS);
         result.setCookie = sessionCookieValue(ctx.config, sessionToken);
