@@ -12,7 +12,7 @@ import { httpError } from '../http.ts';
 import { MCP_HARNESS, MCP_PRESENT_MS } from '../mcp/oauth.ts';
 import { siteUi } from '../plugins/hooks.ts';
 import { pageSiteName } from '../site-identity.ts';
-import type { ArtifactRole, ArtifactRow, HostConfig, Principal, UserPrincipal } from '../types.ts';
+import type { AgentTokenRecord, ArtifactRole, ArtifactRow, HostConfig, Principal, UserPrincipal } from '../types.ts';
 import { IMPORT_MAX_BYTES, type AppCtx } from './services.ts';
 
 /** The agent name pages show when the owner has never linked one (as the rooms say). */
@@ -208,28 +208,26 @@ export function homeBoot(ctx: AppCtx, principal: Principal, returnTo = '/'): Hom
   };
 }
 
+/** A user's agent tokens that are not revoked, the most recently used first (the newest when none was used). */
+async function liveAgentTokens(ctx: Pick<AppCtx, 'catalog'>, userId: string): Promise<AgentTokenRecord[]> {
+  const live = (await ctx.catalog.listAgentTokens(userId)).filter((t) => t.revokedAt === null);
+  return live.sort((a, b) => (b.usedAt ?? b.createdAt).localeCompare(a.usedAt ?? a.createdAt));
+}
+
 /**
  * The owner's agent as the Ask pane says it ({@link CloudAgentView}): a linked computer connected now, one linked but
  * away, else an MCP client used within {@link MCP_PRESENT_MS}, else none. Each named by its own token's label.
+ * `tokens`: the owner's {@link liveAgentTokens} when the caller reads them for something else too.
  */
-export async function cloudAgent(ctx: AppCtx, userId: string): Promise<CloudAgentView> {
-  const [tokens, online] = await Promise.all([ctx.catalog.listAgentTokens(userId), Promise.resolve(ctx.linkOnline?.(userId) ?? false).catch(() => false)]);
-  const live = tokens.filter((t) => t.revokedAt === null);
-  const latest = (list: typeof live) => [...list].sort((a, b) => (b.usedAt ?? b.createdAt).localeCompare(a.usedAt ?? a.createdAt))[0];
-  const computer = latest(live.filter((t) => t.harness !== MCP_HARNESS));
+export async function cloudAgent(ctx: AppCtx, userId: string, tokens: Promise<AgentTokenRecord[]> = liveAgentTokens(ctx, userId)): Promise<CloudAgentView> {
+  const [live, online] = await Promise.all([tokens, Promise.resolve(ctx.linkOnline?.(userId) ?? false).catch(() => false)]);
+  const computer = live.find((t) => t.harness !== MCP_HARNESS);
   if (online) return { state: 'online', name: computer?.label || DEFAULT_AGENT_NAME };
   const since = ctx.now().getTime() - MCP_PRESENT_MS;
-  const mcp = latest(live.filter((t) => t.harness === MCP_HARNESS && t.usedAt !== null && Date.parse(t.usedAt) >= since));
+  const mcp = live.find((t) => t.harness === MCP_HARNESS && t.usedAt !== null && Date.parse(t.usedAt) >= since);
   if (mcp) return { state: 'mcp', name: mcp.label || DEFAULT_AGENT_NAME };
   if (computer) return { state: 'offline', name: computer.label || DEFAULT_AGENT_NAME };
   return { state: 'none', name: DEFAULT_AGENT_NAME };
-}
-
-/** The label of the owner's most recently used agent token, else {@link DEFAULT_AGENT_NAME}. */
-async function agentNameOf(ctx: AppCtx, userId: string): Promise<string> {
-  const tokens = (await ctx.catalog.listAgentTokens(userId)).filter((t) => t.revokedAt === null);
-  tokens.sort((a, b) => (b.usedAt ?? b.createdAt).localeCompare(a.usedAt ?? a.createdAt));
-  return tokens[0]?.label || DEFAULT_AGENT_NAME;
 }
 
 /**
@@ -237,8 +235,11 @@ async function agentNameOf(ctx: AppCtx, userId: string): Promise<string> {
  * `typeServer`: that is the type server's own guest Shell; a host's Shell reads `cloud.role`.
  */
 export async function shellBoot(ctx: AppCtx, artifact: ArtifactRow, principal: Principal, role: ArtifactRole): Promise<ShellBoot> {
-  const page = await ctx.pageFor(artifact, principal, role);
-  const owner = await ctx.catalog.getUser(artifact.ownerUser);
+  // Read at the same time (one round trip on D1, not four). The page token reads the site epoch itself, so it carries
+  // the newest one, not the one the access lookup read; the owner's tokens are read once for both agent fields.
+  const tokens = liveAgentTokens(ctx, artifact.ownerUser);
+  const [page, owner, agent, [latest]] = await Promise.all([ctx.pageFor(artifact, principal, role), ctx.catalog.getUser(artifact.ownerUser), cloudAgent(ctx, artifact.ownerUser, tokens), tokens]);
+  // After `pageFor`: a published type's row it reads is what `typeInfo` answers from.
   const type = ctx.typeInfo(artifact.type);
   return {
     id: artifact.id,
@@ -254,14 +255,14 @@ export async function shellBoot(ctx: AppCtx, artifact: ArtifactRow, principal: P
     empty: false,
     prompt: null,
     owner: null,
-    agentName: await agentNameOf(ctx, artifact.ownerUser),
+    agentName: latest?.label || DEFAULT_AGENT_NAME,
     userName: owner?.name ?? 'Owner',
     version: ctx.version,
     cloud: {
       ...cloudAccount(ctx, principal, shellPath(artifact.id)),
       role,
       settings: { ...artifact.settings },
-      agent: await cloudAgent(ctx, artifact.ownerUser),
+      agent,
       ...sitePeople(ctx.config.sharePeople),
     },
   };
