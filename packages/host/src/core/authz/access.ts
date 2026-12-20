@@ -116,8 +116,9 @@ async function computeAccess(
   now: Date,
   options: CurrentRoleOptions,
 ): Promise<{ access: CurrentAccess | null; artifact: ArtifactRow | undefined; changesAt: number | null; principal?: Principal; role?: ArtifactRole | null }> {
-  // The reads go in two rounds, each made at once (each a round trip on D1). The grants and links are read after the
-  // artifact row, so an answer is never older than the `grants_version` it is kept under (`AccessCache.role`).
+  // Reads that do not need each other are made at once (on D1, one round trip for each such group). The grants, links
+  // and folder facts are read after the artifact row, so an answer is never older than the `grants_version` it is
+  // kept under (`AccessCache.role`).
   const [artifact, principal] = await Promise.all([catalog.getArtifact(artifactId), loadPrincipal(catalog, config, ref, options)]);
   if (!artifact || !principal) return { access: null, artifact, changesAt: null };
   const person = principal.kind === 'agent' ? principal.user : principal;
