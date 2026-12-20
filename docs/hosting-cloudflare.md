@@ -582,8 +582,9 @@ Not measured on a bill. From Cloudflare's pricing pages as read on 2026-11-22 (U
   includes for the whole account. More of them do not add to it: a site has one hub. So after an update of the site,
   update Open Artifacts on **every** connected computer and reload the tabs left open; one old computer is enough to
   keep the hub awake. Seen under `wrangler dev`, not measured on a bill.
-- **D1:** rows read and written. Local counts: the home page 3 queries, the artifact list 10 queries whatever its
-  length.
+- **D1:** rows read and written. Local counts: the home page 1 query, the artifact list 8 queries whatever its
+  length. Each query is a round trip to the database; most requests make theirs together, so opening an artifact
+  waits for 3 round trips (5 when its access was not looked up in the last 2 seconds).
 
 ## Open pages and access changes
 

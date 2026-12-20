@@ -478,12 +478,18 @@ cloudflare-link`; D1 statements and rows):
 
 | Request | D1 queries | Rows read |
 | --- | --- | --- |
-| The home page (`/`), signed in, 25 artifacts | 3 | 4 |
-| The artifact list (`artifacts`), 1 artifact | 10 | 17 |
-| The artifact list, 25 artifacts | 10 | 64 |
+| The home page (`/`), signed in, 25 artifacts | 1 | 2 |
+| The artifact list (`artifacts`), 1 artifact | 8 | 15 |
+| The artifact list, 25 artifacts | 8 | 62 |
 
 Before this version the list cost 7 queries for 1 artifact and 92 for 11 (a role lookup per artifact). It now costs
 the same number of queries however long it is; the rows read grow with the list, and those are what D1 bills.
+
+Each query is a network call to D1, so a person far from the database waits for that distance once per query that has
+to wait for another. A signed-in request learns who asks in one query (the session, the person and their groups);
+then a route makes what it reads at the same time where it can. Counted with the D1 fake's delay
+(`packages/host-cloudflare/test/round-trips.test.ts`): the home page waits for 1 round trip, the artifact and folder
+lists for 3, opening an artifact for 3 (5 when its access was not looked up in the last 2 seconds).
 
 In one artifact's object, importing the sample whiteboard and then pushing files of 1, 8 and 16 MiB through the Link
 took 2443 SQLite statements, 2305 rows read and 528 rows written (107 of them file chunks), and no D1 query.
