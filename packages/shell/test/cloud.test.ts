@@ -28,6 +28,7 @@ import {
   settingRequest,
   showsRoleLinks,
   signInHref,
+  sortedMembers,
 } from '../src/lib/cloud.ts';
 import { translate } from '../src/lib/i18n.ts';
 import { deliveryOf, isShared } from '../src/shell/model.ts';
@@ -265,4 +266,17 @@ describe('overlapping permission checks', () => {
       assert.deepEqual(seen, offline ? [] : [false]);
     });
   }
+});
+
+describe('sortedMembers', () => {
+  it('lists the oldest share first and one just added (no sharedAt) last, without changing the list it is given', () => {
+    const members = [
+      { id: 'user:b', sharedAt: '2026-03-02T00:00:00.000Z' },
+      { id: 'email:new@example.com' },
+      { id: 'user:owner', sharedAt: '2026-01-01T00:00:00.000Z' },
+      { id: 'domain:example.com', sharedAt: '2026-02-01T00:00:00.000Z' },
+    ];
+    assert.deepEqual(sortedMembers(members).map((m) => m.id), ['user:owner', 'domain:example.com', 'user:b', 'email:new@example.com']);
+    assert.equal(members[0]!.id, 'user:b');
+  });
 });

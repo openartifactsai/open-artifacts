@@ -57,7 +57,11 @@ import type {
   UserRecord,
 } from '../types.ts';
 import {
+  FOLDER_GRANT_JSON,
+  FOLDER_GUEST_JSON,
+  FOLDER_LINK_JSON,
   GUEST_LINK_COLUMNS,
+  GUEST_LINK_JSON,
   SUBTREE_IDS,
   bumpSubtree,
   chainCte,
@@ -503,15 +507,28 @@ function parentIn(byId: ReadonlyMap<string, FolderRow>, folder: FolderRow): stri
 
 /** Folder rows of a chain query, each once, in the order read. */
 function chainRows(rows: readonly FolderDbRow[]): FolderRow[] {
+  return chainWith(rows, []).folders;
+}
+
+/**
+ * Folder rows of a chain query, each once, in the order read, and the rows the JSON arrays in its `columns` hold, for
+ * the folders kept: a folder a cycle reaches twice gives its rows once.
+ */
+function chainWith<R extends readonly unknown[]>(rows: readonly FolderDbRow[], columns: readonly string[]): { folders: FolderRow[]; lists: { [K in keyof R]: R[K][] } } {
   const seen = new Set<string>();
-  const out: FolderRow[] = [];
+  const folders: FolderRow[] = [];
+  const lists = columns.map((): unknown[] => []);
   for (const row of rows) {
     if (seen.has(row.id)) continue;
     seen.add(row.id);
-    out.push(toFolder(row));
+    folders.push(toFolder(row));
+    columns.forEach((column, i) => lists[i]!.push(...(JSON.parse(String((row as unknown as Record<string, unknown>)[column])) as unknown[])));
   }
-  return out;
+  return { folders, lists: lists as { [K in keyof R]: R[K][] } };
 }
+
+/** `FROM` and `ORDER BY` of a chain query: each folder on `oa_chain` that is there, from the start up. */
+const CHAIN_FOLDERS = 'FROM oa_chain JOIN folders ON folders.id = oa_chain.id ORDER BY oa_chain.n';
 
 /** The site's records. Create with {@link Catalog.open} (which migrates) or `new Catalog` on a migrated database. */
 export class Catalog {
@@ -1439,7 +1456,7 @@ export class Catalog {
 
   /** The folder and the folders it is in, from it up to the top level; empty when there is no such folder. */
   async folderChain(id: string): Promise<FolderRow[]> {
-    const rows = await this.driver.all<FolderDbRow>(`WITH RECURSIVE ${chainCte('SELECT ?, 0')} SELECT folders.* FROM oa_chain JOIN folders ON folders.id = oa_chain.id ORDER BY oa_chain.n`, [id]);
+    const rows = await this.driver.all<FolderDbRow>(`WITH RECURSIVE ${chainCte('SELECT ?, 0')} SELECT folders.* ${CHAIN_FOLDERS}`, [id]);
     return chainRows(rows);
   }
 
@@ -1487,46 +1504,48 @@ export class Catalog {
   /**
    * What a person's role on one artifact needs from folders: the folder it is in (`null`: none, or one that is gone)
    * and that folder's chain up to the top level, with the shares on the chain that name the person and the chain's
-   * links they opened. One query when the artifact is in no folder, three when it is.
+   * links they opened. One query: a row for each folder on the chain, with what on that folder names them.
    */
   async folderAccessFor(artifactId: string, user: GrantSubjectQuery): Promise<{ folderId: string | null; facts: FolderFacts }> {
-    const rows = await this.driver.all<FolderDbRow>(
-      `WITH RECURSIVE ${chainCte('SELECT folder_id, 0 FROM artifacts WHERE id = ? AND folder_id IS NOT NULL')} SELECT folders.* FROM oa_chain JOIN folders ON folders.id = oa_chain.id ORDER BY oa_chain.n`,
-      [artifactId],
-    );
-    const folders = chainRows(rows);
-    if (folders.length === 0) return { folderId: null, facts: { folders: [], grants: [], links: [], guests: [] } };
-    const ids = JSON.stringify(folders.map((folder) => folder.id));
     const match = folderGrantMatch(user, this.#iso());
-    const [grants, opened] = await Promise.all([
-      this.driver.all<FolderGrantRow>(`SELECT * FROM folder_grants WHERE folder_id IN (SELECT value FROM json_each(?)) AND ${match.where} ORDER BY created_at, subject_kind, subject`, [ids, ...match.params]),
-      this.driver.all<FolderGuestLinkRow>(
-        `SELECT ${GUEST_LINK_COLUMNS} FROM folder_guests fg LEFT JOIN folder_links fl ON fl.id = fg.link_id WHERE fg.user_id = ? AND fg.folder_id IN (SELECT value FROM json_each(?)) ORDER BY fg.joined_at, fg.link_id`,
-        [user.id, ids],
-      ),
-    ]);
+    const rows = await this.driver.all<FolderDbRow & { oa_grants: string; oa_opened: string }>(
+      `WITH RECURSIVE ${chainCte('SELECT folder_id, 0 FROM artifacts WHERE id = ? AND folder_id IS NOT NULL')} SELECT folders.*, ` +
+        `(SELECT json_group_array(${FOLDER_GRANT_JSON}) FROM folder_grants g WHERE g.folder_id = folders.id AND ${match.where}) AS oa_grants, ` +
+        `(SELECT json_group_array(${GUEST_LINK_JSON}) FROM folder_guests fg LEFT JOIN folder_links fl ON fl.id = fg.link_id WHERE fg.folder_id = folders.id AND fg.user_id = ?) AS oa_opened ` +
+        CHAIN_FOLDERS,
+      [artifactId, ...match.params, user.id],
+    );
+    const {
+      folders,
+      lists: [grants, opened],
+    } = chainWith<[FolderGrantRow, FolderGuestLinkRow]>(rows, ['oa_grants', 'oa_opened']);
+    if (folders.length === 0) return { folderId: null, facts: { folders: [], grants: [], links: [], guests: [] } };
     // The chain's first folder is the artifact's only when it is still there (a chain query starts at a live folder).
+    // The shares and links come in no order: what reads them (`folderRoles`, the next expiry) needs none.
     return { folderId: folders[0]!.id, facts: { folders, grants: grants.map(toFolderGrant), ...guestsAndLinks(opened) } };
   }
 
   /**
    * Everything about who may open what is in the given folders, through their chains: the folders on the chains and
    * every share, link and link member on them (not only one person's). For a move's preview and a folder's share
-   * panel; four queries however many folders.
+   * panel; one query however many folders: a row for each folder on the chains, with its shares, links and members.
    */
   async folderChainsAccess(startIds: readonly string[]): Promise<FolderFacts> {
     const starts = [...new Set(startIds)];
     if (starts.length === 0) return { folders: [], grants: [], links: [], guests: [] };
-    const rows = await this.driver.all<FolderDbRow>(`WITH RECURSIVE ${chainCte('SELECT value, 0 FROM json_each(?)')} SELECT folders.* FROM oa_chain JOIN folders ON folders.id = oa_chain.id ORDER BY oa_chain.n`, [JSON.stringify(starts)]);
-    const folders = chainRows(rows);
-    if (folders.length === 0) return { folders: [], grants: [], links: [], guests: [] };
-    const ids = JSON.stringify(folders.map((folder) => folder.id));
-    const inChain = 'folder_id IN (SELECT value FROM json_each(?))';
-    const [grants, links, guests] = await Promise.all([
-      this.driver.all<FolderGrantRow>(`SELECT * FROM folder_grants WHERE ${inChain} ORDER BY created_at, subject_kind, subject`, [ids]),
-      this.driver.all<FolderLinkRow>(`SELECT * FROM folder_links WHERE ${inChain} ORDER BY created_at, role`, [ids]),
-      this.driver.all<{ link_id: string; folder_id: string; user_id: string; joined_at: string }>(`SELECT * FROM folder_guests WHERE ${inChain} ORDER BY joined_at, link_id`, [ids]),
-    ]);
+    const rows = await this.driver.all<FolderDbRow & { oa_grants: string; oa_links: string; oa_guests: string }>(
+      `WITH RECURSIVE ${chainCte('SELECT value, 0 FROM json_each(?)')} SELECT folders.*, ` +
+        `(SELECT json_group_array(${FOLDER_GRANT_JSON}) FROM folder_grants g WHERE g.folder_id = folders.id) AS oa_grants, ` +
+        `(SELECT json_group_array(${FOLDER_LINK_JSON}) FROM folder_links l WHERE l.folder_id = folders.id) AS oa_links, ` +
+        `(SELECT json_group_array(${FOLDER_GUEST_JSON}) FROM folder_guests fg WHERE fg.folder_id = folders.id) AS oa_guests ` +
+        CHAIN_FOLDERS,
+      [JSON.stringify(starts)],
+    );
+    const {
+      folders,
+      lists: [grants, links, guests],
+    } = chainWith<[FolderGrantRow, FolderLinkRow, { link_id: string; folder_id: string; user_id: string; joined_at: string }]>(rows, ['oa_grants', 'oa_links', 'oa_guests']);
+    // In no order: a Share panel orders its members itself (`sharedAt`).
     return { folders, grants: grants.map(toFolderGrant), links: links.map(toFolderLink), guests: guests.map(toFolderGuest) };
   }
 

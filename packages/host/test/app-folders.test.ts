@@ -499,3 +499,66 @@ test("a move's preview: the people and links gained and lost through folders, an
     await app.close();
   }
 });
+
+test("an artifact's folder facts, and a chain's, in one query: what names the person, everything, a folder that is gone, a cycle", async () => {
+  const app = await makeApp({ env: { OA_LINK_MAX_ROLE: 'editor' } });
+  try {
+    const ada = await app.person('Ada');
+    const bob = await app.person('Bob');
+    const cy = await app.person('Cy');
+    const outer = await app.catalog.createFolder({ name: 'Outer', createdBy: ada.user.id });
+    const inner = await app.catalog.createFolder({ name: 'Inner', parentId: outer.id, createdBy: ada.user.id });
+    const board = await app.artifact(ada.user, { title: 'Board' });
+    await app.catalog.moveArtifactToFolder(board.id, inner.id);
+    await app.catalog.upsertFolderGrant({ folderId: outer.id, subjectKind: 'user', subject: bob.user.id, role: 'viewer', createdBy: ada.user.id });
+    await app.catalog.upsertFolderGrant({ folderId: inner.id, subjectKind: 'user', subject: cy.user.id, role: 'editor', createdBy: ada.user.id });
+    const { link } = await app.catalog.createFolderLink(inner.id, 'commenter');
+    await app.catalog.joinFolderGuest(link.id, bob.user.id);
+    await app.catalog.joinFolderGuest(link.id, cy.user.id);
+    const bobAsks = { id: bob.user.id, email: bob.user.email, emailVerified: true };
+
+    // Bob's: the chain from the artifact's folder up, his share and the link he opened, not Cy's.
+    const forBob = await app.catalog.folderAccessFor(board.id, bobAsks);
+    assert.equal(forBob.folderId, inner.id);
+    assert.deepEqual(forBob.facts.folders.map((f) => f.id), [inner.id, outer.id]);
+    assert.deepEqual(forBob.facts.grants.map((g) => [g.folderId, g.subject, g.role]), [[outer.id, bob.user.id, 'viewer']]);
+    assert.deepEqual(forBob.facts.guests.map((g) => [g.linkId, g.userId]), [[link.id, bob.user.id]]);
+    assert.deepEqual(forBob.facts.links, [link]);
+
+    // Everyone's, from the inner folder (and from both at once: each folder once).
+    const all = await app.catalog.folderChainsAccess([inner.id]);
+    assert.deepEqual(all.folders.map((f) => f.id), [inner.id, outer.id]);
+    assert.deepEqual(all.grants.map((g) => g.subject).sort(), [bob.user.id, cy.user.id].sort());
+    assert.deepEqual(all.links, [link]);
+    assert.deepEqual(all.guests.map((g) => g.userId).sort(), [bob.user.id, cy.user.id].sort());
+    assert.deepEqual(await app.catalog.folderChainsAccess([inner.id, outer.id, inner.id]), all);
+    assert.deepEqual((await app.catalog.folderChainsAccess([outer.id])).grants.map((g) => g.subject), [bob.user.id]);
+
+    // Bad data, a cycle: each folder once, and what is on it once.
+    await app.catalog.driver.run('UPDATE folders SET parent_id = ? WHERE id = ?', [inner.id, outer.id]);
+    const cycled = await app.catalog.folderAccessFor(board.id, bobAsks);
+    assert.deepEqual(cycled.facts.folders.map((f) => f.id), [inner.id, outer.id]);
+    assert.equal(cycled.facts.grants.length, 1);
+    assert.equal(cycled.facts.guests.length, 1);
+    assert.equal((await app.catalog.folderChainsAccess([outer.id])).grants.length, 2);
+    await app.catalog.driver.run('UPDATE folders SET parent_id = NULL WHERE id = ?', [outer.id]);
+
+    // An artifact filed in a folder that is gone is in none, even with a share left behind naming that folder's id.
+    const gone = 'fld_gone0000000000000000000';
+    await app.catalog.driver.run('UPDATE artifacts SET folder_id = ? WHERE id = ?', [gone, board.id]);
+    await app.catalog.driver.run("INSERT INTO folder_grants (folder_id, subject_kind, subject, role, created_by, created_at) VALUES (?, 'user', ?, 'editor', ?, ?)", [
+      gone,
+      bob.user.id,
+      ada.user.id,
+      new Date().toISOString(),
+    ]);
+    assert.deepEqual(await app.catalog.folderAccessFor(board.id, bobAsks), { folderId: null, facts: { folders: [], grants: [], links: [], guests: [] } });
+    assert.deepEqual(await app.catalog.folderChainsAccess([gone]), { folders: [], grants: [], links: [], guests: [] });
+
+    // At the top level: none either.
+    await app.catalog.driver.run('UPDATE artifacts SET folder_id = NULL WHERE id = ?', [board.id]);
+    assert.equal((await app.catalog.folderAccessFor(board.id, bobAsks)).folderId, null);
+  } finally {
+    await app.close();
+  }
+});

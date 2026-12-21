@@ -9,6 +9,7 @@
 import type { CloudMember, ShareCloudView, ShareGuest, ShareRequest, ShareRole, ShareView, SitePeopleKind } from '@openartifactsai/protocol';
 import { ChevronDown } from 'lucide-react';
 import { AddPeople as SharedAddPeople, CloudOwnerRow as SharedOwnerRow, GuestRow as SharedGuestRow, MemberRow as SharedMemberRow } from '../../../../components/CloudShare.tsx';
+import { sortedMembers } from '../../../../lib/cloud.ts';
 import { avatarColor, initials } from '../../../../lib/format.ts';
 import { t } from '../../../../lib/i18n.ts';
 import { sortedGuests } from '../../../model.ts';
@@ -107,7 +108,7 @@ export function PeopleBlock({ view, change, roles, kinds }: { view: ShareView; c
       {cloud.canManage ? <SharedAddPeople cloud={cloud} share={{ change }} {...(roles ? { roles } : {})} {...(kinds ? { kinds } : {})} /> : null}
       <Label>{t('peopleWithAccess')}</Label>
       <CloudOwnerRow cloud={cloud} />
-      {cloud.members.map((member) => (
+      {sortedMembers(cloud.members).map((member) => (
         <MemberRow key={member.id} member={member} canManage={cloud.canManage} change={change}
           inherited={!!cloud.inherited?.some((source) => source.members.some((person) => person.id === member.id))} {...(kinds ? { kinds } : {})} />
       ))}
@@ -126,7 +127,7 @@ export function PeopleBlock({ view, change, roles, kinds }: { view: ShareView; c
                   </OutLink>
                 ) : source.name ? t('folderInheritedFrom', { name: source.name }) : t('unknownFolderAccess')}
               </div>
-              {source.members.map((member) => (
+              {sortedMembers(source.members).map((member) => (
                 <MemberRow key={member.id} member={member} canManage={false} change={change} />
               ))}
               {source.link && source.name ? (

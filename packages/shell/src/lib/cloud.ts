@@ -396,6 +396,14 @@ export function peopleFieldWords(field: FieldKinds): { placeholder: MessageKey; 
   }
 }
 
+/**
+ * Share panel members as they are listed: the oldest share first ({@link CloudMember.sharedAt}), one without it (just
+ * added here) last. The host sends them in no order.
+ */
+export function sortedMembers<M extends Pick<CloudMember, 'sharedAt'>>(members: readonly M[]): M[] {
+  return [...members].sort((a, b) => (a.sharedAt === undefined ? 1 : 0) - (b.sharedAt === undefined ? 1 : 0) || (a.sharedAt ?? '').localeCompare(b.sharedAt ?? ''));
+}
+
 /** The kind of people (as a site allows them) a member is: a person found by their account is named by email. */
 export function memberPeopleKind(member: Pick<CloudMember, 'kind'>): SitePeopleKind {
   return member.kind === 'user' ? 'email' : member.kind;

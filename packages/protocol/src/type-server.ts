@@ -180,6 +180,11 @@ export interface CloudMember {
   pending?: boolean;
   /** A manager may remove this entry, but it currently gives no access. */
   inactive?: true;
+  /**
+   * When it was shared (ISO 8601; a folder owner's: when the folder was made). Lists come in no order: the Share
+   * panel shows the oldest first, an entry without it (one just added) last.
+   */
+  sharedAt?: string;
 }
 
 /** {@link ShareView.cloud}: sharing on a cloud host. */

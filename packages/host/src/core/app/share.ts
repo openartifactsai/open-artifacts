@@ -153,9 +153,14 @@ export function shareGroups(ctx: ShareCtx, principal: Principal, manager: boolea
 /**
  * A grant (an artifact's or a folder's) as a Share panel member. `signedIn` holds the people who proved an address that
  * has a grant ({@link signedInByEmail}): that row names them and is not pending, while its id stays the address, so a
- * change still reaches that grant.
+ * change still reaches that grant. With the grant's `createdAt`, the member's `sharedAt`: the panel lists the oldest first.
  */
-export function memberOf(grant: Pick<GrantRecord, 'subjectKind' | 'subject' | 'role'>, users: ReadonlyMap<string, UserRecord>, manager: boolean, signedIn: ReadonlyMap<string, UserRecord> = new Map()): CloudMember | null {
+export function memberOf(grant: Pick<GrantRecord, 'subjectKind' | 'subject' | 'role'> & { createdAt?: string }, users: ReadonlyMap<string, UserRecord>, manager: boolean, signedIn: ReadonlyMap<string, UserRecord> = new Map()): CloudMember | null {
+  const member = grantMember(grant, users, manager, signedIn);
+  return member && grant.createdAt ? { ...member, sharedAt: grant.createdAt } : member;
+}
+
+function grantMember(grant: Pick<GrantRecord, 'subjectKind' | 'subject' | 'role'>, users: ReadonlyMap<string, UserRecord>, manager: boolean, signedIn: ReadonlyMap<string, UserRecord>): CloudMember | null {
   // A pending address and a group's or domain's identity are in the member id itself.
   if (!manager && grant.subjectKind !== 'user') return null;
   switch (grant.subjectKind) {
@@ -187,7 +192,7 @@ export function memberOf(grant: Pick<GrantRecord, 'subjectKind' | 'subject' | 'r
   }
 }
 
-type MemberGrant = Pick<GrantRecord, 'subjectKind' | 'subject' | 'role' | 'expiresAt'>;
+type MemberGrant = Pick<GrantRecord, 'subjectKind' | 'subject' | 'role' | 'expiresAt' | 'createdAt'>;
 
 /**
  * For a manager's list: the enabled people who proved the addresses these grants are given to, in one lookup (address →
@@ -240,7 +245,8 @@ async function inheritedAccess(ctx: ShareCtx, artifact: ArtifactRow, principal: 
     const grants = facts.grants.filter((g) => g.folderId === f.id && !(g.subjectKind === 'user' && g.subject === artifact.ownerUser));
     const members = person ? shareMembers(grants, users, canManage, ctx, at, true, signedIn) : [];
     if (person && ownerEdits) {
-      const owner = memberOf({ subjectKind: 'user', subject: f.ownerUser, role: 'editor' }, users, canManage);
+      // Theirs since the folder was made, before anything shared on it: listed first.
+      const owner = memberOf({ subjectKind: 'user', subject: f.ownerUser, role: 'editor', createdAt: f.createdAt }, users, canManage);
       if (owner) members.unshift(owner);
     }
     const link = folderInviteOn(f, facts, ctx.config);

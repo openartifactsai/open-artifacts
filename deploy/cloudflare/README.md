@@ -496,9 +496,9 @@ route makes what it reads at the same time where it can. Counted with the D1 fak
 built-in type (a published type's were not counted): the home page waits for 1 round trip, the artifact and folder lists
 for 3, opening an artifact for 3. When its access was not looked up in the last 2 seconds, opening an artifact that is in
 no folder waits for 5 for its owner or a person it is shared with, and 6 for a person who reached it through a share
-link they opened (the link is read once their opened links are known to include it). In a folder, even one shared with
-nobody, it waits for 6 for anyone but its owner (still 5): the folder's chain is found first, then what on it names the
-person; a share link's record is read meanwhile.
+link they opened (the link is read once their opened links are known to include it). In a folder it waits for the
+same: the folder's chain, the shares on it that name the person and its links they opened are one query, read while
+the artifact's own shares and links are.
 
 In one artifact's object, importing the sample whiteboard and then pushing files of 1, 8 and 16 MiB through the Link
 took 2443 SQLite statements, 2305 rows read and 528 rows written (107 of them file chunks), and no D1 query.
