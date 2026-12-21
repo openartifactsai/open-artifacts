@@ -33,9 +33,14 @@ test('app requests wait for few D1 round trips: one to know who asks, then what 
   try {
     const ada = await app.person('Ada');
     const bob = await app.person('Bob');
+    const cy = await app.person('Cy');
     const boards = [];
     for (let i = 0; i < 5; i++) boards.push(await app.artifact(ada.user, { title: `Board ${i}` }));
     await app.catalog.upsertGrant({ artifactId: boards[1]!.id, subjectKind: 'user', subject: bob.user.id, role: 'editor', createdBy: ada.user.id });
+    // Cy opened a viewer link to another board while signed in: the link counts for them (decision 20).
+    const { link } = await app.catalog.createLink(boards[2]!.id, 'viewer');
+    await app.catalog.setGeneralAccess(boards[2]!.id, 'link');
+    await app.catalog.joinUserGuest(link.id, cy.user.id, 'Cy');
     await app.catalog.issueAgentToken({ userId: ada.user.id, label: 'Laptop', harness: 'claude-code', scopes: ['link'], accessTtlMs: 3600_000 });
 
     const at = {
@@ -45,9 +50,11 @@ test('app requests wait for few D1 round trips: one to know who asks, then what 
       open: await roundTrips(app, `/a/${boards[0]!.id}`, ada),
       openCold: await roundTrips(app, `/a/${boards[0]!.id}`, ada, true),
       openShared: await roundTrips(app, `/a/${boards[1]!.id}`, bob, true),
+      // One more: the link's record is read once the person's opened links are known to include it.
+      openLinked: await roundTrips(app, `/a/${boards[2]!.id}`, cy, true),
     };
-    // 9886f698 (before #184): 3, 5, 6, 8, 13 and 14.
-    assert.deepEqual(at, { home: 1, artifacts: 3, folders: 3, open: 3, openCold: 5, openShared: 5 });
+    // 9886f698 (before #184): 3, 5, 6, 8, 13, 14 and 15.
+    assert.deepEqual(at, { home: 1, artifacts: 3, folders: 3, open: 3, openCold: 5, openShared: 5, openLinked: 6 });
   } finally {
     await app.close();
   }

@@ -584,7 +584,8 @@ Not measured on a bill. From Cloudflare's pricing pages as read on 2026-11-22 (U
   keep the hub awake. Seen under `wrangler dev`, not measured on a bill.
 - **D1:** rows read and written. Local counts: the home page 1 query, the artifact list 8 queries whatever its
   length. Each query is a round trip to the database; most requests make theirs together, so opening an artifact
-  waits for 3 round trips (5 when its access was not looked up in the last 2 seconds).
+  waits for 3 round trips (when its access was not looked up in the last 2 seconds: 5, or 6 for a person who reached
+  it through a share link). Counted for a person signed in with a session cookie, on a built-in type.
 
 ## Open pages and access changes
 

@@ -489,11 +489,14 @@ has those counts; the list's rows read are the suite's less 2, an estimate until
 Before this version the list cost 7 queries for 1 artifact and 92 for 11 (a role lookup per artifact). It now costs
 the same number of queries however long it is; the rows read grow with the list, and those are what D1 bills.
 
-Each query is a network call to D1, so a person far from the database waits for that distance once per query that has
-to wait for another. A signed-in request learns who asks in one query (the session, the person and their groups);
-then a route makes what it reads at the same time where it can. Counted with the D1 fake's delay
-(`packages/host-cloudflare/test/round-trips.test.ts`): the home page waits for 1 round trip, the artifact and folder
-lists for 3, opening an artifact for 3 (5 when its access was not looked up in the last 2 seconds).
+Each query is a network call to D1, so a person far from the database waits for that distance once per query that has to
+wait for another. A signed-in request learns who asks in one query (the session, the person and their groups); then a
+route makes what it reads at the same time where it can. Counted with the D1 fake's delay
+(`packages/host-cloudflare/test/round-trips.test.ts`), for a person signed in with a session cookie, on artifacts of a
+built-in type (a published type's were not counted): the home page waits for 1 round trip, the artifact and folder lists
+for 3, opening an artifact for 3. When its access was not looked up in the last 2 seconds, opening it waits for 5 for
+its owner or a person it is shared with, and 6 for a person who reached it through a share link they opened (the link is
+read once their opened links are known to include it).
 
 In one artifact's object, importing the sample whiteboard and then pushing files of 1, 8 and 16 MiB through the Link
 took 2443 SQLite statements, 2305 rows read and 528 rows written (107 of them file chunks), and no D1 query.
