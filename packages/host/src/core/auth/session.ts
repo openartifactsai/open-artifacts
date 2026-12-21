@@ -338,9 +338,11 @@ async function signedIn(request: Request, ctx: BaseCtx): Promise<SignedIn> {
     const found = await catalog.findSessionUser(sessionToken);
     const session = found?.session;
     let user = found?.user;
-    // Read again when a plugin is asked below: that may take seconds, and the groups must be as they are after it.
+    // Used only while nothing else is awaited after this read. The platform's identity lookup or a plugin asked again
+    // below drops them, so they are read again as they are after it (a plugin may take seconds).
     let groups = found?.groups;
     if (session && user && presented) {
+      groups = undefined;
       // The session is someone else's than the one the platform signed in now (another person on this browser): it ends.
       const known = await catalog.findIdentity(presented.provider, presented.subject);
       if (!known || known.userId !== user.id) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, test } from 'node:test';
 import { ACCESS_JWT_HEADER, ACCESS_REFUSAL_LOG_MS, accessCertsUrl, accessLogoutUrl, cloudflareAccessProvider } from '../src/core/auth/cloudflare-access.ts';
+import { authenticate } from '../src/core/auth/session.ts';
 import { parseConfig, ConfigError } from '../src/core/config.ts';
 import { base64urlEncode } from '../src/core/crypto.ts';
 import { makeHost, onWorkers, setCookies, type TestHost } from './auth-fixture.ts';
@@ -109,6 +110,28 @@ test('a valid assertion with no session signs the person in and sets a session c
   const same = await me({ [ACCESS_JWT_HEADER]: await signJwt(ec, claims()) }, { oa_session: cookie });
   assert.equal(same.body.principal.id, user.id);
   assert.equal(setCookies(same.response).oa_session, undefined);
+});
+
+test('with a session and the same person’s assertion, the groups are those after the identity is looked up', async () => {
+  const first = await me({ [ACCESS_JWT_HEADER]: await signJwt(rsa, claims()) });
+  const cookie = setCookies(first.response).oa_session!;
+  const user = (await host.catalog.findUserByEmail('ada@example.com'))!;
+  await host.catalog.setUserGroups(user.id, 'cloudflare-access', []);
+  const request = async () => new Request(`${host.config.appOrigin}/x`, { headers: { [ACCESS_JWT_HEADER]: await signJwt(rsa, claims()), cookie: `oa_session=${cookie}` } });
+  // A group given while the identity is looked up (another sign-in of the same person, say) counts for this request.
+  const findIdentity = host.catalog.findIdentity;
+  host.catalog.findIdentity = async (...args) => {
+    await host.catalog.setUserGroups(user.id, 'cloudflare-access', ['cloudflare-access:design']);
+    return findIdentity.apply(host.catalog, args);
+  };
+  try {
+    const { principal } = await authenticate(await request(), host.ctx);
+    assert.equal(principal.kind === 'user' && principal.id, user.id);
+    assert.deepEqual(principal.kind === 'user' && principal.groups, ['cloudflare-access:design']);
+  } finally {
+    host.catalog.findIdentity = findIdentity;
+    await host.catalog.setUserGroups(user.id, 'cloudflare-access', []);
+  }
 });
 
 test('a session of someone else than the assertion names is ended, and the assertion signs in', async () => {
