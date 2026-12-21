@@ -122,18 +122,22 @@ async function computeAccess(
   const [artifact, principal] = await Promise.all([catalog.getArtifact(artifactId), loadPrincipal(catalog, config, ref, options)]);
   if (!artifact || !principal) return { access: null, artifact, changesAt: null };
   const person = principal.kind === 'agent' ? principal.user : principal;
-  const [grants, userGuests, inFolder, forGuest] = await Promise.all([
+  // Decision 20: the links a signed-in user opened count for them as for a guest. Their link records are read as soon
+  // as those are known, without waiting for the folder facts (two round trips when the artifact is in a folder).
+  const linksRead = (async (): Promise<{ links: LinkRecord[]; userLinks: string[] }> => {
+    const userLinks = person.kind === 'user' ? (await catalog.listUserGuests(person.id, artifactId)).map((g) => g.linkId) : [];
+    const links = person.kind === 'guest' || userLinks.length > 0 ? await catalog.listLinks(artifactId) : [];
+    return { links, userLinks };
+  })();
+  const [grants, { links, userLinks }, inFolder, forGuest] = await Promise.all([
     person.kind === 'user' ? catalog.listGrants(artifactId) : ([] as GrantRecord[]),
-    // Decision 20: the links a signed-in user opened count for them as for a guest.
-    person.kind === 'user' ? catalog.listUserGuests(person.id, artifactId) : [],
+    linksRead,
     // What the folder it is in gives a signed-in person (its owner and admins are owners already; the trash gives none).
     person.kind === 'user' && person.id !== artifact.ownerUser && person.siteRole !== 'admin' && artifact.trashedAt === null
       ? catalog.folderAccessFor(artifactId, { id: person.id, email: person.email ?? null, emailVerified: person.emailVerified === true, ...(person.groups ? { groups: person.groups } : {}) })
       : null,
     person.kind === 'guest' && person.folder && artifact.trashedAt === null ? folderGuestFacts(catalog, artifactId, person.link) : null,
   ]);
-  const userLinks = userGuests.map((g) => g.linkId);
-  const links: LinkRecord[] = person.kind === 'guest' || userLinks.length > 0 ? await catalog.listLinks(artifactId) : [];
   const facts = inFolder ?? forGuest;
   const folder = facts?.folderId ? folderRoles(person, facts.facts, config, now)(facts.folderId) : null;
   const role = effectiveRole(principal, artifact, grants, config, { links, userLinks, now, folder });

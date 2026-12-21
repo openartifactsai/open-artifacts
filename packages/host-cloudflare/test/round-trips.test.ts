@@ -55,6 +55,18 @@ test('app requests wait for few D1 round trips: one to know who asks, then what 
     };
     // 9886f698 (before #184): 3, 5, 6, 8, 13, 14 and 15.
     assert.deepEqual(at, { home: 1, artifacts: 3, folders: 3, open: 3, openCold: 5, openShared: 5, openLinked: 6 });
+
+    // In a folder (an empty one: nothing is shared through it), a person who is not the owner waits for one more: the
+    // folder's chain is found, then what on it names them. Their opened links are read meanwhile.
+    const folder = await app.catalog.createFolder({ name: 'Plans', createdBy: ada.user.id });
+    for (const board of boards.slice(0, 3)) await app.catalog.moveArtifactToFolder(board.id, folder.id);
+    const inFolder = {
+      openCold: await roundTrips(app, `/a/${boards[0]!.id}`, ada, true),
+      openShared: await roundTrips(app, `/a/${boards[1]!.id}`, bob, true),
+      openLinked: await roundTrips(app, `/a/${boards[2]!.id}`, cy, true),
+    };
+    // 539b779b (the link's record read after the folder's facts): 5, 6 and 7.
+    assert.deepEqual(inFolder, { openCold: 5, openShared: 6, openLinked: 6 });
   } finally {
     await app.close();
   }
