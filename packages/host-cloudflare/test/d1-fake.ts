@@ -8,7 +8,8 @@
  * - `batch()` is one transaction; an empty batch is refused;
  * - every answer is asynchronous and carries `meta` (`changes`, `rows_read`, `rows_written`).
  *
- * `queries` counts the statements it ran (a batch's each).
+ * `queries` counts the statements it ran (a batch's each); `waves` counts the round trips a caller waited for one after
+ * another, while `waveMs` is on.
  */
 
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
@@ -19,9 +20,36 @@ export interface FakeD1 extends D1Database {
   queries: number;
   /** How long each query waits before it runs, ms (0: one turn of the event loop, as D1's network call yields). */
   delayMs: number;
+  /**
+   * When above 0 (and in place of `delayMs`): a query made while others wait joins their wait, and they all run
+   * together `waveMs` after the first of them, as queries in flight at once are answered about together. Each such
+   * wait counts one in {@link waves}. A query made from another's answer can only start after that wait, so it starts
+   * the next one; a pause of the process can merge waits, never split one.
+   */
+  waveMs: number;
+  /** How many waits {@link waveMs} has made: the round trips the callers waited for one after another. */
+  waves: number;
 }
 
-const tickOf = (d1: { delayMs: number }) => (): Promise<void> => new Promise((resolve) => (d1.delayMs > 0 ? setTimeout(resolve, d1.delayMs) : setImmediate(resolve)));
+function tickOf(d1: Pick<FakeD1, 'delayMs' | 'waveMs' | 'waves'>): () => Promise<void> {
+  let wave: Promise<void> | null = null;
+  return () => {
+    if (d1.waveMs > 0) {
+      if (!wave) {
+        d1.waves++;
+        wave = new Promise((resolve) =>
+          setTimeout(() => {
+            // Closed before the queries run: what they lead to waits in the next one.
+            wave = null;
+            resolve();
+          }, d1.waveMs),
+        );
+      }
+      return wave;
+    }
+    return new Promise((resolve) => (d1.delayMs > 0 ? setTimeout(resolve, d1.delayMs) : setImmediate(resolve)));
+  };
+}
 
 function asD1Row(row: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -35,6 +63,8 @@ export function fakeD1(path = ':memory:'): FakeD1 {
     sqlite,
     queries: 0,
     delayMs: 0,
+    waveMs: 0,
+    waves: 0,
     prepare(sql: string): D1PreparedStatement {
       return statement(sql, []);
     },

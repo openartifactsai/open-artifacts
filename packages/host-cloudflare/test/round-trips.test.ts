@@ -1,29 +1,30 @@
 /**
  * How many D1 round trips the Worker's app requests wait for, one after another: each is a network call to the
- * database, so a person far from it waits for that distance as many times. The D1 fake waits {@link DELAY_MS} before
- * each query; a request's round trips are its time divided by that (rounded down, so the Worker's own work does not
- * count). Queries made at the same time count once.
+ * database, so a person far from it waits for that distance as many times. The D1 fake runs queries made at the same
+ * time together, as one wait (`waveMs`), and counts the waits (`waves`): the count follows which queries wait for
+ * which, not how long the request took.
  */
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { makeApp, type SiteTestApp } from './site-app-fixture.ts';
 
-const DELAY_MS = 100;
+/** How long a wait lasts: long enough that queries a route makes together, between other awaits, join one. */
+const WAVE_MS = 50;
 
 /** The round trips `path` waits for (after one request to warm what the isolate keeps, unless `cold`). */
 async function roundTrips(app: SiteTestApp, path: string, options: { cookie: string; body?: unknown }, cold = false): Promise<number> {
   if (cold) app.site.access.invalidate();
   else await (await app.fetch(path, options)).arrayBuffer();
-  app.db.delayMs = DELAY_MS;
+  app.db.waveMs = WAVE_MS;
+  const before = app.db.waves;
   try {
-    const started = performance.now();
     const response = await app.fetch(path, options);
     await response.arrayBuffer();
     assert.equal(response.status, 200, path);
-    return Math.floor((performance.now() - started) / DELAY_MS);
+    return app.db.waves - before;
   } finally {
-    app.db.delayMs = 0;
+    app.db.waveMs = 0;
   }
 }
 
