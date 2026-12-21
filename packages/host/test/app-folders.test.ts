@@ -531,7 +531,10 @@ test("an artifact's folder facts, and a chain's, in one query: what names the pe
     assert.deepEqual(all.grants.map((g) => g.subject).sort(), [bob.user.id, cy.user.id].sort());
     assert.deepEqual(all.links, [link]);
     assert.deepEqual(all.guests.map((g) => g.userId).sort(), [bob.user.id, cy.user.id].sort());
-    assert.deepEqual(await app.catalog.folderChainsAccess([inner.id, outer.id, inner.id]), all);
+    // Both are starts there, so neither comes first; what is on them comes in no order.
+    const both = await app.catalog.folderChainsAccess([inner.id, outer.id, inner.id]);
+    const unordered = (facts: typeof all) => Object.fromEntries(Object.entries(facts).map(([key, list]) => [key, (list as unknown[]).map((item) => JSON.stringify(item)).sort()]));
+    assert.deepEqual(unordered(both), unordered(all));
     assert.deepEqual((await app.catalog.folderChainsAccess([outer.id])).grants.map((g) => g.subject), [bob.user.id]);
 
     // Bad data, a cycle: each folder once, and what is on it once.
@@ -558,6 +561,45 @@ test("an artifact's folder facts, and a chain's, in one query: what names the pe
     // At the top level: none either.
     await app.catalog.driver.run('UPDATE artifacts SET folder_id = NULL WHERE id = ?', [board.id]);
     assert.equal((await app.catalog.folderAccessFor(board.id, bobAsks)).folderId, null);
+  } finally {
+    await app.close();
+  }
+});
+
+test('the chain read sends each folder and what is on it once, a record a row, however many chains share a folder', async () => {
+  const app = await makeApp({ env: { OA_LINK_MAX_ROLE: 'editor' } });
+  try {
+    const ada = await app.person('Ada');
+    const parent = await app.catalog.createFolder({ name: 'Groups', createdBy: ada.user.id });
+    const siblings = [];
+    for (let i = 0; i < 4; i++) siblings.push(await app.catalog.createFolder({ name: `Group ${i}`, parentId: parent.id, createdBy: ada.user.id }));
+    await app.catalog.upsertFolderGrant({ folderId: parent.id, subjectKind: 'domain', subject: 'example.com', role: 'viewer', createdBy: ada.user.id });
+    const { link } = await app.catalog.createFolderLink(parent.id, 'viewer');
+    const members = 30;
+    for (let i = 0; i < members; i++) await app.catalog.joinFolderGuest(link.id, (await app.catalog.createUser({ name: `Visitor ${i}` })).id);
+
+    // The rows the driver hands back for the chain read.
+    const driver = app.catalog.driver as unknown as { all: (sql: string, params?: unknown[]) => Promise<Array<{ oa_kind?: string; oa_row?: string }>> };
+    const all = driver.all.bind(driver);
+    let rows: Array<{ oa_kind?: string; oa_row?: string }> = [];
+    driver.all = async (sql, params) => {
+      const result = await all(sql, params);
+      if (sql.includes('oa_kind')) rows = result;
+      return result;
+    };
+    const facts = await app.catalog.folderChainsAccess(siblings.map((folder) => folder.id));
+    driver.all = all;
+
+    assert.deepEqual(facts.folders.slice(0, 4).map((f) => f.id).sort(), siblings.map((f) => f.id).sort(), 'the starts first');
+    assert.equal(facts.folders[4]?.id, parent.id, 'then the folder above them, once');
+    assert.equal(facts.guests.length, members);
+    const kinds = rows.map((row) => row.oa_kind);
+    assert.deepEqual(
+      { folder: kinds.filter((k) => k === 'folder').length, grant: kinds.filter((k) => k === 'grant').length, link: kinds.filter((k) => k === 'link').length, guest: kinds.filter((k) => k === 'guest').length },
+      { folder: 5, grant: 1, link: 1, guest: members },
+      'the shared folder is read once, not once a chain',
+    );
+    assert.ok(Math.max(...rows.map((row) => row.oa_row?.length ?? 0)) < 600, 'no row holds more than one record');
   } finally {
     await app.close();
   }

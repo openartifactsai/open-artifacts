@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { effectiveRole } from '../src/core/authz/roles.ts';
-import { Catalog } from '../src/core/catalog/catalog.ts';
+import { Catalog, FOLDER_JSON, toFolder, type FolderDbRow } from '../src/core/catalog/catalog.ts';
 import { MIGRATIONS, migrate } from '../src/core/catalog/schema.ts';
 import { openSqlite } from '../src/node/sqlite.ts';
 
@@ -58,6 +58,24 @@ test('migration 14 comes on a catalog at 13 and leaves its artifacts, shares and
     const folder = await catalog.createFolder({ name: 'Kept', createdBy: ada.id });
     await catalog.moveArtifactToFolder('art_migrated0000000001', folder.id);
     assert.equal(await catalog.artifactFolderId('art_migrated0000000001'), folder.id);
+  } finally {
+    driver.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a folder read as JSON (FOLDER_JSON) has every column of the folders table, and reads as the row does', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'open-artifacts-host-folder-json-'));
+  const driver = openSqlite(join(dir, 'catalog.db'));
+  try {
+    const catalog = await Catalog.open(driver, { signingKeys: KEYS });
+    const ada = await catalog.createUser({ name: 'Ada' });
+    const folder = await catalog.createFolder({ name: 'Plans', createdBy: ada.id, description: 'Q3', linkKey: 'plans' });
+    const columns = (await driver.all<{ name: string }>("SELECT name FROM pragma_table_info('folders')")).map((c) => c.name);
+    const row = await driver.get<{ j: string }>(`SELECT ${FOLDER_JSON} AS j FROM folders WHERE id = ?`, [folder.id]);
+    const json = JSON.parse(row!.j) as FolderDbRow;
+    assert.deepEqual(Object.keys(json).sort(), columns.sort(), 'a column the JSON leaves out would be lost to the chain reads');
+    assert.deepEqual(toFolder(json), await catalog.getFolder(folder.id));
   } finally {
     driver.close();
     await rm(dir, { recursive: true, force: true });

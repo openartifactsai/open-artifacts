@@ -184,9 +184,12 @@ export function guestsAndLinks(rows: readonly FolderGuestLinkRow[]): { guests: F
 /** The columns of a {@link FolderGuestLinkRow} over `folder_guests fg LEFT JOIN folder_links fl`. */
 export const GUEST_LINK_COLUMNS = 'fg.link_id, fg.folder_id, fg.user_id, fg.joined_at, fl.folder_id AS l_folder, fl.role AS l_role, fl.enabled AS l_enabled, fl.created_at AS l_created_at';
 
-// One row as a JSON object, for a chain query that reads a folder's shares, links or link members with the folder, in
-// a column of its own (`json_group_array` of one of these): the keys are the row type's, so its `to…` reads it.
+// One row as a JSON object, for a chain query that reads the chain's folders and what is on them as rows of one shape
+// (`Catalog.#chainFacts`): the keys are the row type's, so its `to…` reads it.
 
+/** A {@link FolderDbRow} over `folders`: every column (a test holds it to the table). */
+export const FOLDER_JSON =
+  "json_object('id', folders.id, 'owner_user', folders.owner_user, 'created_by', folders.created_by, 'name', folders.name, 'parent_id', folders.parent_id, 'general_access', folders.general_access, 'description', folders.description, 'home_artifact', folders.home_artifact, 'link_key', folders.link_key, 'design_system', folders.design_system, 'etag', folders.etag, 'created_at', folders.created_at, 'updated_at', folders.updated_at)";
 /** A {@link FolderGrantRow} over `folder_grants g`. */
 export const FOLDER_GRANT_JSON = "json_object('folder_id', g.folder_id, 'subject_kind', g.subject_kind, 'subject', g.subject, 'role', g.role, 'created_by', g.created_by, 'created_at', g.created_at, 'expires_at', g.expires_at)";
 /** A {@link FolderLinkRow} over `folder_links l` (not its token). */
