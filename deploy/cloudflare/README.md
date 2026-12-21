@@ -473,14 +473,18 @@ last updated Oct 30, 2026; read 2026-11-22). Prices are USD and change; check th
 - **D1:** 25 billion rows read and 50 million rows written a month included, then $0.001 a million read and $1.00 a
   million written; 5 GB stored included, then $0.75 per GB-month.
 
-What the site does per request, measured under `wrangler dev` with `OA_DEBUG_STATS=1` (`npm run e2e -- --only
-cloudflare-link`; D1 statements and rows):
+What the site does per request, in D1 statements and rows (`OA_DEBUG_STATS=1`). `npm run e2e -- --only cloudflare-link`
+counts them under `wrangler dev`. Its last run came before a signed-in request read its session, person and groups in
+one query: the home page then took 3 queries and 4 rows, the list 10 queries and 17 rows (1 artifact) or 64 (25). The
+same requests on local D1 behind the Worker's test fixture (`packages/host-cloudflare/test/site-app-fixture.ts` with
+wrangler's platform proxy) gave those query counts before that change and 2 queries and 2 rows fewer after it. The table
+has those counts; the list's rows read are the suite's less 2, an estimate until the suite runs again:
 
 | Request | D1 queries | Rows read |
 | --- | --- | --- |
 | The home page (`/`), signed in, 25 artifacts | 1 | 2 |
-| The artifact list (`artifacts`), 1 artifact | 8 | 15 |
-| The artifact list, 25 artifacts | 8 | 62 |
+| The artifact list (`artifacts`), 1 artifact | 8 | 15 (estimate) |
+| The artifact list, 25 artifacts | 8 | 62 (estimate) |
 
 Before this version the list cost 7 queries for 1 artifact and 92 for 11 (a role lookup per artifact). It now costs
 the same number of queries however long it is; the rows read grow with the list, and those are what D1 bills.
