@@ -149,12 +149,16 @@ export function libraryRoutes(router: Router<AppCtx>): void {
   router.get('/api/open-artifacts.artifact', async (request, ctx) => {
     const id = new URL(request.url).searchParams.get('id') ?? '';
     const { access, principal } = await reach(request, ctx, id);
-    const view = await artifactViewFor(ctx, access.artifact, access.role, personOf(principal));
-    // The folder's size is the platform's; the catalog does not keep it.
-    // Where what its pages sent to the owner's agent stands: the Ask pane follows its own requests by id.
-    const requests = mayAsk(access.role, access.artifact) ? await ctx.catalog.requestsOf(id) : [];
+    // Read at the same time (one round trip on D1, not three).
+    const [view, requests, agent] = await Promise.all([
+      artifactViewFor(ctx, access.artifact, access.role, personOf(principal)),
+      // Where what its pages sent to the owner's agent stands: the Ask pane follows its own requests by id.
+      mayAsk(access.role, access.artifact) ? ctx.catalog.requestsOf(id) : [],
+      cloudAgent(ctx, access.artifact.ownerUser),
+    ]);
     const detail: ArtifactDetail = {
-      ...view, bytes: 0, agent: await cloudAgent(ctx, access.artifact.ownerUser),
+      // The folder's size is the platform's; the catalog does not keep it.
+      ...view, bytes: 0, agent,
       permissions: { ask: mayAsk(access.role, access.artifact), export: mayExport(access.role, access.artifact) },
       ...(requests.length ? { requests } : {}),
     };

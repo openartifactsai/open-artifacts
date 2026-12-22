@@ -231,12 +231,12 @@ export async function authenticate(request: Request, ctx: BaseCtx, options: { ar
   const authorization = options.agents ? request.headers.get('authorization') : null;
   if (authorization !== null) {
     const match = /^Bearer\s+(\S+)\s*$/i.exec(authorization);
-    const token = match ? await catalog.findAgentTokenByAccess(match[1]!) : undefined;
-    const user = token ? await catalog.getUser(token.userId) : undefined;
-    if (token && user && !user.disabledAt) {
+    const found = match ? await catalog.findAgentUser(match[1]!) : undefined;
+    if (found) {
+      const { token, user, groups } = found;
       if (!token.usedAt || now - Date.parse(token.usedAt) >= SESSION_TOUCH_MS) await catalog.markAgentTokenUsed(token.id);
       return {
-        principal: { kind: 'agent', id: token.id, user: await userPrincipal(user, ctx), label: token.label, ...(token.harness ? { harness: token.harness } : {}), scopes: token.scopes },
+        principal: { kind: 'agent', id: token.id, user: await userPrincipal(user, ctx, groups), label: token.label, ...(token.harness ? { harness: token.harness } : {}), scopes: token.scopes },
         credential: 'bearer',
         invalid: [],
       };

@@ -358,6 +358,34 @@ test('guests: join, find, seen, set role moves links, remove', async () => {
   assert.equal(await catalog.findGuestBySecret(secret), undefined);
 });
 
+test('findAgentUser: the token with its user, groups and OAuth grant, in the cases findAgentTokenByAccess finds it', async () => {
+  const id = await owner('Bearer');
+  await catalog.setUserGroups(id, 'oidc:corp', ['oidc:corp:eng']);
+  const issue = () => catalog.issueAgentToken({ userId: id, label: 'Laptop', harness: 'claude-code', scopes: ['link'], accessTtlMs: HOUR });
+  const linked = await issue();
+  const found = await catalog.findAgentUser(linked.accessToken);
+  assert.deepEqual(found?.token, linked.token, 'the token as getAgentToken has it (not the user’s id and created_at)');
+  assert.deepEqual(found?.user, await catalog.getUser(id));
+  assert.deepEqual(found?.groups, ['oidc:corp:eng']);
+  assert.equal(found?.grant, null, 'no OAuth grant: a Link token');
+  assert.equal(await catalog.findAgentUser(linked.refreshToken), undefined);
+
+  await catalog.driver.run('INSERT INTO oauth_grants (token_id, client_id, user_id, resource, created_at) VALUES (?, ?, ?, ?, ?)', [linked.token.id, 'client', id, 'https://app.example/mcp', clock.toISOString()]);
+  assert.deepEqual((await catalog.findAgentUser(linked.accessToken))?.grant, { userId: id, resource: 'https://app.example/mcp' });
+
+  advance(HOUR + 1);
+  assert.equal(await catalog.findAgentUser(linked.accessToken), undefined, 'expired');
+  const revoked = await issue();
+  await catalog.revokeAgentToken(revoked.token.id);
+  assert.equal(await catalog.findAgentUser(revoked.accessToken), undefined, 'revoked');
+  // Disabled in the row alone: the account's tokens are not revoked with it here, so the user check is what refuses.
+  const live = await issue();
+  assert.ok(await catalog.findAgentUser(live.accessToken));
+  await catalog.driver.run('UPDATE users SET disabled_at = ? WHERE id = ?', [clock.toISOString(), id]);
+  assert.ok(await catalog.findAgentTokenByAccess(live.accessToken));
+  assert.equal(await catalog.findAgentUser(live.accessToken), undefined, 'user disabled');
+});
+
 test('agent tokens: issue, find, expire, rotate once, revoke, list', async () => {
   const me = await owner('Agent');
   const issued = await catalog.issueAgentToken({ userId: me, label: 'Claude Code', harness: 'claude-code', scopes: ['artifacts', 'link'], accessTtlMs: HOUR });

@@ -53,7 +53,6 @@ import { HostFeedbackEvents, type EventStreamOptions } from './events.ts';
 import { authorizationServerMetadata, bearerChallenge, MCP_SCOPES, OAUTH_PATHS, protectedResourceMetadata } from './metadata.ts';
 import { MCP_HARNESS, MCP_USE_MARK_MS, mcpOAuthRoutes, type RegistrationRate } from './oauth.ts';
 import type { McpServices } from './services.ts';
-import { McpStore } from './store.ts';
 import { HostTools } from './tools.ts';
 import { McpWebhooks } from './webhooks.ts';
 
@@ -140,15 +139,13 @@ async function mcpAgent(request: Request, ctx: BaseCtx, config: McpConfig): Prom
   const match = /^Bearer\s+(\S+)\s*$/i.exec(request.headers.get('authorization') ?? '');
   if (!match) return null;
   const { catalog } = ctx;
-  const token = await catalog.findAgentTokenByAccess(match[1]!);
-  if (!token || token.harness !== MCP_HARNESS) return null;
-  const grant = await new McpStore(catalog, ctx.now).grantOf(token.id);
-  if (!grant || grant.resource !== config.resource || grant.userId !== token.userId) return null;
-  const user = await catalog.getUser(token.userId);
-  if (!user || user.disabledAt) return null;
+  const found = await catalog.findAgentUser(match[1]!);
+  if (!found) return null;
+  const { token, user, groups, grant } = found;
+  if (token.harness !== MCP_HARNESS || !grant || grant.resource !== config.resource || grant.userId !== token.userId) return null;
   const now = ctx.now().getTime();
   if (!token.usedAt || now - Date.parse(token.usedAt) >= MCP_USE_MARK_MS) await catalog.markAgentTokenUsed(token.id);
-  return { kind: 'agent', id: token.id, user: await userPrincipal(user, ctx), label: token.label, harness: MCP_HARNESS, scopes: token.scopes, accessExpiresAt: token.accessExpiresAt };
+  return { kind: 'agent', id: token.id, user: await userPrincipal(user, ctx, groups), label: token.label, harness: MCP_HARNESS, scopes: token.scopes, accessExpiresAt: token.accessExpiresAt };
 }
 
 /** Why `/mcp` refused the Bearer token sent: a Link token is named as one (it works on the Link API only). */
