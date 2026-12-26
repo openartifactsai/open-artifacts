@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
@@ -27,12 +27,17 @@ describe('the look for changes', () => {
   const watches: ChangeWatch[] = [];
 
   const rootOf = (id: string): string => join(dir, 'artifacts', id);
+  /** Written beside the folder and moved in: a look in the middle of a plain write would see an empty file, one change more. */
   const put = async (id: string, path: string, text: string, at?: Date): Promise<void> => {
     const file = join(rootOf(id), path);
+    const whole = join(dir, 'being-written');
     await mkdir(join(file, '..'), { recursive: true });
-    await writeFile(file, text);
-    if (at) await utimes(file, at, at);
+    await writeFile(whole, text);
+    if (at) await utimes(whole, at, at);
+    await rename(whole, file);
   };
+  /** No look but those asked for: one of the regular ones may come between a write and the word of it. */
+  const ASKED_ONLY = { lookMs: 1e8 };
   const watch = (options: Partial<ChangeWatchOptions> = {}): ChangeWatch => {
     const made = createChangeWatch({
       catalog: {
@@ -123,7 +128,7 @@ describe('the look for changes', () => {
   });
 
   it('does not count what the catalog is told of anyway', async () => {
-    const made = watch();
+    const made = watch(ASKED_ONLY);
     await opened(made, A);
     await put(A, 'project/a.html', 'reported');
     made.told(A, ['project/a.html']);
@@ -135,7 +140,7 @@ describe('the look for changes', () => {
   });
 
   it('backs a push with a number since it, and gives its own to what was written beside it', async () => {
-    const made = watch();
+    const made = watch(ASKED_ONLY);
     await opened(made, A);
     const from = Date.now();
     await put(A, 'project/a.html', 'pushed');
@@ -160,7 +165,7 @@ describe('the look for changes', () => {
   });
 
   it('gives the number that a report did not, and tries again when the catalog does not answer', async () => {
-    const made = watch();
+    const made = watch(ASKED_ONLY);
     await opened(made, A);
     await put(A, 'project/a.html', 'reported');
     made.told(A, ['project/a.html']);

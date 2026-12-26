@@ -11,8 +11,9 @@
 // daemon is needed: watch waits for one. POSIX only (it needs /bin/sh); Windows takes the same path through PowerShell.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
-import { after, describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import { repoRoot, tmpDir } from './lib/target.mjs';
 
 const T = { timeout: 60000 };
@@ -50,15 +51,39 @@ find();
 setInterval(() => {}, 1000);
 `;
 
+// Loaded into watch before its own code: writes the file WATCH_READY when watch starts its first interval, the one that
+// checks who started it. It reads who that is just before, once: an app killed earlier was never there for it.
+const READY_MARK = `
+if (process.argv[2] === 'watch') {
+  const start = globalThis.setInterval;
+  globalThis.setInterval = (...given) => {
+    require('node:fs').writeFileSync(process.env.WATCH_READY, '');
+    return start(...given);
+  };
+}
+`;
+
 describe('watch ends with the app that started it', { skip }, () => {
   const started = [];
-  const env = { ...process.env, OPEN_ARTIFACTS_HOME: tmpDir('watch-exit-home-'), CLAUDE_CODE_SESSION_ID: 'watch-exit' };
+  const dir = tmpDir('watch-exit-ready-');
+  const mark = path.join(dir, 'mark.cjs');
+  const ready = path.join(dir, 'ready');
+  const env = { ...process.env, OPEN_ARTIFACTS_HOME: tmpDir('watch-exit-home-'), CLAUDE_CODE_SESSION_ID: 'watch-exit', NODE_OPTIONS: `--require "${mark}"`, WATCH_READY: ready };
+  before(() => fs.writeFileSync(mark, READY_MARK));
   after(() => {
     for (const pid of started) if (alive(pid)) process.kill(pid, 'SIGKILL');
   });
 
-  /** Starts the app; resolves with its, its shell's and watch's pids. */
-  const launch = () =>
+  /** Starts the app; resolves with its, its shell's and watch's pids, once watch knows who started it. */
+  const launch = async () => {
+    fs.rmSync(ready, { force: true });
+    const pids = await spawned();
+    const from = Date.now();
+    while (!fs.existsSync(ready) && Date.now() - from < 20000) await sleep(50);
+    assert.ok(fs.existsSync(ready), 'watch did not come to look after the app');
+    return pids;
+  };
+  const spawned = () =>
     new Promise((resolve, reject) => {
       const app = spawn(process.execPath, ['-e', APP, process.execPath, CLI], { env, stdio: ['ignore', 'pipe', 'inherit'] });
       started.push(app.pid);
@@ -86,7 +111,6 @@ describe('watch ends with the app that started it', { skip }, () => {
 
   it('(c) exits when the app is killed and its shell stays', T, async () => {
     const pids = await launch();
-    await sleep(1500);
     process.kill(pids.app, 'SIGKILL');
     await sleep(200);
     assert.ok(alive(pids.shell), 'the shell outlives the app, as a monitor does on Windows');

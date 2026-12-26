@@ -23,7 +23,7 @@ import { inflateSync } from 'node:zlib';
 import { findChrome, launch, screenshots, useBrowserPool } from './lib/browser.mjs';
 useBrowserPool();
 import { cli, run } from './lib/cli.mjs';
-import { buttonNamed, clickOn, hostPage, middleOf } from './lib/editor.mjs';
+import { OUTSIDE_WRITE_MS, buttonNamed, clickOn, hostPage, middleOf } from './lib/editor.mjs';
 import { until } from './lib/http.mjs';
 import { browserOff, fixtures, install, removeTmp, tmpDir, typePath } from './lib/target.mjs';
 import { writeTestConnectors } from '../test-artifacts/test-connectors.mjs';
@@ -310,7 +310,7 @@ describe(`${TYPE} in a browser`, { skip: skip() || browserSkip }, () => {
         ? "document.querySelector('#counts tbody')?.textContent.includes('468')"
         : "document.querySelector('#total strong')?.textContent === '1200'";
       page = await browser.load(url + fragment, { ready });
-      const see = async expression => assert.ok(await page.waitFor(expression, 6500), expression);
+      const see = async expression => assert.ok(await page.waitFor(expression, OUTSIDE_WRITE_MS), expression);
       const platform = await page.evaluate('navigator.platform');
       const mod = /Mac|iPhone|iPad/.test(platform) ? { meta: true } : { ctrl: true };
       const expected = await check({ page, see, mod, url, root, serving, downloads, readThreads: async () => (await serving.json(['comments', root, '--json'])).threads });
@@ -3819,7 +3819,7 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
     assert.equal(boxThread.location.target.kind, 'chart', JSON.stringify(boxThread.location));
     // Someone adds 200 px above the chart in the page's file while the thread is open: the marks go down with it.
     await writePage(text => text.replace('<article id="traffic"', '<p id="added" style="height:200px;margin:0">Added above</p><article id="traffic"'));
-    assert.ok(await p.waitFor(`!!document.getElementById('added') && document.querySelector('#counts tbody')?.textContent.includes('468')`, 10000), 'the edit did not reach the page');
+    assert.ok(await p.waitFor(`!!document.getElementById('added') && document.querySelector('#counts tbody')?.textContent.includes('468')`, OUTSIDE_WRITE_MS), 'the edit did not reach the page');
     const moved = await boxOn('#traffic [data-source="bikes"]');
     assert.ok(moved.y > chart.y + 150, `the chart did not move: ${moved.y}`);
     if (!await p.evaluate(`!!${deep('[data-comment-card]')}[0]`)) await click(pin(boxThread.n));
@@ -3841,7 +3841,7 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
     // The chart taken out of the page: its pin opens a card with the picture as it was posted, and says so.
     await writePage(text => text.replace(/<div data-source="bikes">[\s\S]*?<\/div>/, ''));
     try {
-      assert.ok(await p.waitFor(`!document.querySelector('#traffic [data-source="bikes"]')`, 10000), 'the chart is still on the page');
+      assert.ok(await p.waitFor(`!document.querySelector('#traffic [data-source="bikes"]')`, OUTSIDE_WRITE_MS), 'the chart is still on the page');
       await setComments(true);
       if (await p.evaluate(`!!${pin(boxThread.n)}`)) await click(pin(boxThread.n));
       else {
@@ -3863,7 +3863,7 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
       await key('Escape');
       const original = JSON.parse(fs.readFileSync(path.resolve(fixtures, '../../test-artifacts/data/crossings/db/files/index.html.json'), 'utf8')).text;
       await writePage(() => original);
-      assert.ok(await p.waitFor(`!document.getElementById('added') && !!document.querySelector('#traffic [data-source="bikes"] svg rect')`, 10000), 'the page did not come back');
+      assert.ok(await p.waitFor(`!document.getElementById('added') && !!document.querySelector('#traffic [data-source="bikes"] svg rect')`, OUTSIDE_WRITE_MS), 'the page did not come back');
       await closeCard();
     }
   });

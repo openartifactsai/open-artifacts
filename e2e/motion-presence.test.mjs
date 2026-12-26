@@ -9,6 +9,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch as launchBrowser, screenshots } from './lib/browser.mjs';
 import { cli } from './lib/cli.mjs';
+import { agentIs } from './lib/editor.mjs';
 import { until } from './lib/http.mjs';
 import { browserOff, install, removeTmp, repoRoot, tmpDir, typePath } from './lib/target.mjs';
 
@@ -55,7 +56,7 @@ describe(`${TYPE} the agent's presence on the stage and timeline`, { skip: skip(
   const startTurn = async (n) => {
     await sleep(4_000);
     await write([{ op: 'set', path: 'notes/turn', data: { v: 1, n } }]);
-    await sleep(2_000);
+    await agentIs(page, true);
   };
   const pauseAtStart = async () => {
     if (await page.evaluate(`Boolean(document.querySelector('[data-video-transport] button[aria-label="Pause"]'))`))

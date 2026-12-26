@@ -29,6 +29,32 @@ const T = { timeout: 90000 };
 const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /** Why a Chrome case is skipped, or false. */
+/**
+ * How long a write made beside the server (by an agent, on the disk) may take to show in a page, ms. The system tells the
+ * server of it, mostly at once but on macOS sometimes after seconds or not at all; the server reads the folder again
+ * every 10 s for those. A shorter wait tests the computer, not the page.
+ */
+export const OUTSIDE_WRITE_MS = 20_000;
+
+/**
+ * Waits until the artifact's server says that its agent is at work (`busy`), or no more, on an event stream like the
+ * one the page follows. A fixed wait is no answer: how soon the server hears of a write is the system's to say, and
+ * macOS can take seconds.
+ */
+export async function agentIs(page, busy, ms = OUTSIDE_WRITE_MS) {
+  await page.evaluate(`(() => {
+    window.__agentStream?.close();
+    window.__agentBusy = null;
+    const stream = window.__agentStream = new EventSource(new URL('_api/events', location.href));
+    stream.addEventListener('agent', (event) => { window.__agentBusy = JSON.parse(event.data).busy === true; });
+  })()`);
+  const heard = await page.waitFor(`window.__agentBusy === ${busy}`, ms);
+  await page.evaluate(`window.__agentStream.close()`);
+  assert.ok(heard, `the server does not say that the agent is ${busy ? 'at work' : 'done'}`);
+  // The page's own stream says it in the same moment.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+}
+
 export const chromeSkip = () => (browserOff ? 'E2E_BROWSER=0' : findChrome() ? false : 'no Chrome found (set E2E_CHROME)');
 
 export const textIn = text => `(document.body?.innerText || '').includes(${JSON.stringify(text)})`;

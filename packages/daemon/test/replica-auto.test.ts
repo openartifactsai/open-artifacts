@@ -249,7 +249,8 @@ test('signed out: nothing is tried, and signing in again sends what waits', asyn
   host.lastDevice()!.state = 'approved';
   await pc.hub.signInResult('dev', 5000);
   await until(() => host.text(id, 'a.txt') === 'two');
-  assert.equal(pc.status(id).state, 'synced');
+  // The site has the words a moment before the sync that brought them is over here.
+  await until(() => pc.status(id).state === 'synced');
 });
 
 test('a conflict is not tried again by itself; its answers finish it', async () => {

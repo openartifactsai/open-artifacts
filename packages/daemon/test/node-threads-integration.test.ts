@@ -258,8 +258,11 @@ describe('type servers in worker threads of a real daemon', { skip }, () => {
     const later = new Date(Date.now() + 5000);
     fs.utimesSync(manifest, later, later);
     // The roots are watched: a new entry in the root says something changed.
+    // Said again every second: macOS may drop the one event a change makes.
+    let n = 0;
+    const said = setInterval(() => fs.writeFileSync(path.join(ctx.builtin!, `.changed-${n++}`), ''), 1000);
     fs.writeFileSync(path.join(ctx.builtin!, '.changed'), '');
-    assert.ok(await until(() => /server docs: its type changed; stopping it/.test(log()), 15_000), log());
+    assert.ok(await until(() => /server docs: its type changed; stopping it/.test(log()), 20_000).finally(() => clearInterval(said)), log());
     assert.ok(await until(() => /--- exit 0\n$/.test(serverLog('docs')), 10_000), serverLog('docs'));
     const read = (await call({ action: 'call', url: ctx.doc!.url, name: 'read', args: { call: {} } })) as { name?: string };
     assert.equal(read.name, 'Threaded notes');

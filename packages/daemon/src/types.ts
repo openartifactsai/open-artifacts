@@ -515,7 +515,11 @@ export interface TypeRegistryOptions {
   host?: () => EmbeddingHost | null;
 }
 
-/** Reads the type roots and watches them. Emits `changed` (debounced) when a root changes. */
+/**
+ * Reads the type roots. Emits `changed` (debounced) when a root changes; it watches the roots only for somebody who
+ * listens, because a command that reads them once would pay for it: on macOS closing a watcher can hold the whole
+ * process for seconds.
+ */
 export class TypeRegistry extends EventEmitter<{ changed: [] }> {
   private readonly settings: () => OpenArtifactsSettings;
   private readonly builtinDir: string | null;
@@ -611,7 +615,7 @@ export class TypeRegistry extends EventEmitter<{ changed: [] }> {
   }
 
   private watch(dir: string): void {
-    if (this.watchers.has(dir)) return;
+    if (this.watchers.has(dir) || !this.listenerCount('changed')) return;
     try {
       const watcher = watch(dir, { persistent: false }, () => {
         clearTimeout(this.timer);

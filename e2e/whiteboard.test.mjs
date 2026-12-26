@@ -6,7 +6,7 @@ import { inflateSync } from 'node:zlib';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { cli, run as runCli } from './lib/cli.mjs';
-import { checkCanvasPinch, checkFoldCard, clickInside, clickOn, pinchOver, safariPinch } from './lib/editor.mjs';
+import { OUTSIDE_WRITE_MS, agentIs, checkCanvasPinch, checkFoldCard, clickInside, clickOn, pinchOver, safariPinch } from './lib/editor.mjs';
 import { clickInFrame, inFrameLayer } from './lib/host-page.mjs';
 import { png, until } from './lib/http.mjs';
 import { browserOff, fixtures, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
@@ -329,14 +329,14 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await write(note('followA', 20000, -20000));
       await new Promise((resolve) => setTimeout(resolve, 1200));
       await write(note('followB', 20400, -20000));
-      assert.ok(await p.waitFor(banner, 10000), 'the banner shows while following');
+      assert.ok(await p.waitFor(banner, OUTSIDE_WRITE_MS), 'the banner shows while following');
       assert.ok(await p.waitFor(inView('followB'), 10000), 'the camera brings the new note into view');
       // Another outside write keeps the agent busy, so the next note lands in this run.
       await write({ op: 'update', path: 'elements/followB', data: { text: 'followB again' } });
       await p.press('Escape');
       assert.ok(await p.waitFor(`!${banner}`), 'Escape stops following');
       await write(note('followC', -40000, -20000));
-      assert.ok(await p.waitFor(pill, 10000), 'new work out of view is counted');
+      assert.ok(await p.waitFor(pill, OUTSIDE_WRITE_MS), 'new work out of view is counted');
       assert.equal(await p.evaluate(`${pill}.dataset.heading`), 'w');
       assert.match(await p.evaluate(`${pill}.textContent`), /1 new/);
       assert.equal(await p.evaluate(inView('followC')), false, 'the view stays put after stopping');
@@ -1802,7 +1802,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.equal(await p.evaluate(`${at(cellAt('r1', 'c2'))}.hasAttribute('data-wb-tint')`), false, 'the header row is not shaded');
 
       fs.writeFileSync(file, JSON.stringify({ ...table, fills: { r2: { c1: 'pink' } } }));
-      assert.ok(await p.waitFor(`${at(cellAt('r2', 'c1'))}?.dataset.wbTint`, 5000), 'a fill the agent writes shows at once');
+      assert.ok(await p.waitFor(`${at(cellAt('r2', 'c1'))}?.dataset.wbTint`, OUTSIDE_WRITE_MS), 'a fill the agent writes shows');
 
       await p.rightClick(...await p.evaluate(center(cellAt('r3', 'c2'))));
       const menuItem = label => `[...document.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].find(e => e.textContent.trim() === '${label}')`;
@@ -2261,11 +2261,11 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         { op: 'update', path: 'board/pages', data: { pages: { p9: { name: 'Risks', at: 9 } } } },
         { op: 'set', path: 'elements/r', data: { page: 'p9', type: 'shape', kind: 'rect', x: 0, y: 0, w: 160, h: 100, color: 'pink', text: 'risk', by: 'agent' } },
       ])]);
-      assert.ok(await p.waitFor(`${label} === '4 pages, Three, changes elsewhere'`, 5000), 'the new page joins the list, marked as changed');
+      assert.ok(await p.waitFor(`${label} === '4 pages, Three, changes elsewhere'`, OUTSIDE_WRITE_MS), 'the new page joins the list, marked as changed');
       assert.equal(Object.keys(pages()).length, 4, 'and the update keeps the other pages');
       assert.equal(await p.evaluate(shown('r')), false, 'its element stays on its page');
       await openPage('p9');
-      assert.ok(await p.waitFor(`${shown('r')} && ${label} === '4 pages, Risks'`, 3000));
+      assert.ok(await p.waitFor(`${shown('r')} && ${label} === '4 pages, Risks'`, OUTSIDE_WRITE_MS), 'its page shows what the agent put there');
       assert.deepEqual(p.problems, []);
     } finally { await p.close(); await run.run(['stop', board]); }
   });
@@ -5408,7 +5408,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await until(() => JSON.parse(fs.readFileSync(file)).text === 'Mine'), 'the typed text is saved');
         // The agent rewrites the text on disk.
         fs.writeFileSync(file, JSON.stringify({ type: 'text', x: 0, y: 0, text: 'Theirs', placeholder: 'First idea' }));
-        assert.ok(await p.waitFor(`document.querySelector('${idea}')?.textContent.includes('Theirs')`, 10000), 'the rewrite shows');
+        assert.ok(await p.waitFor(`document.querySelector('${idea}')?.textContent.includes('Theirs')`, OUTSIDE_WRITE_MS), 'the rewrite shows');
         await p.press('z', mod);
         assert.ok(await p.waitFor(`[...document.querySelectorAll('[data-toast]')].some(t => t.textContent.includes(${JSON.stringify(message)}))`, 5000), 'the page says why');
         assert.ok(await p.evaluate(`document.querySelector('${idea}').textContent.includes('Theirs')`), 'their text stays');
@@ -5680,7 +5680,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await until(() => saved().pic.crop !== undefined), 'the crop is saved as it is dragged');
         const cropped = saved().pic;
         fs.writeFileSync(path.join(board, 'db/elements/pic.json'), JSON.stringify({ ...cropped, src: '_blob/' + otherPicture }));
-        assert.ok(await p.waitFor(said('The image changed while you were cropping, so the crop was not kept.'), 10000), 'the board did not say why cropping stopped');
+        assert.ok(await p.waitFor(said('The image changed while you were cropping, so the crop was not kept.'), OUTSIDE_WRITE_MS), 'the board did not say why cropping stopped');
         assert.ok(await p.waitFor("!document.querySelector('.wb-crop')", 3000), 'cropping stopped');
         assert.ok(await until(() => saved().pic.crop === undefined, 5000), `the crop stayed: ${JSON.stringify(saved().pic)}`);
         const { x: px, y: py, w, h, src } = saved().pic;
@@ -6027,14 +6027,14 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await p.evaluate('window.__openArtifactsWhiteboard.setCamera({ x: -300, y: -200, zoom: 1 })');
         // The first outside write makes the agent busy; what it changes next is marked.
         await write(text('a', 'first again'));
-        await pause(1200);
+        await agentIs(p, true);
         await write(text('a', 'first, third time'));
-        assert.ok(await p.waitFor(`document.querySelectorAll('.wb-turn-mark').length > 0`, 5000), 'what the agent changed is not marked');
+        assert.ok(await p.waitFor(`document.querySelectorAll('.wb-turn-mark').length > 0`, OUTSIDE_WRITE_MS), 'what the agent changed is not marked');
         assert.ok(await p.waitFor(`!!${at('.wb-turn-cursor')}`, 3000), 'no agent cursor while it works');
 
         // A change out of view is work to follow; once following stops, the next one is counted instead.
         await write(text('far', 'far, changed'));
-        assert.ok(await p.waitFor(banner, 5000), 'a change out of view is not followed');
+        assert.ok(await p.waitFor(banner, OUTSIDE_WRITE_MS), 'a change out of view is not followed');
         assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.state().camera.x > 5000`, 5000), 'the view did not go to the change');
         // On a phone-sized touch screen the top bars move down under the tab while following the agent.
         await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -6046,12 +6046,12 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await p.press('Escape');
         assert.ok(await p.waitFor(`!${banner}`, 3000), 'Escape did not stop following');
         await write(text('a', 'first, fourth time'));
-        assert.ok(await p.waitFor(pill, 5000), 'a change out of view is not counted');
+        assert.ok(await p.waitFor(pill, OUTSIDE_WRITE_MS), 'a change out of view is not counted');
         assert.match(await p.evaluate(`${pill}.textContent`), /1 to see/);
 
         // A change on the other page puts a dot on the pages button and the page's row, until the page opens.
         await write(text('b', 'second, changed'));
-        assert.ok(await p.waitFor(`!!${at('[data-wb-pages-button] [data-wb-changed-dot]')}`, 5000), 'no dot on the pages button');
+        assert.ok(await p.waitFor(`!!${at('[data-wb-pages-button] [data-wb-changed-dot]')}`, OUTSIDE_WRITE_MS), 'no dot on the pages button');
         assert.equal(await p.evaluate(`${at('[data-wb-pages-button]')}.getAttribute('aria-label')`), '2 pages, First, changes elsewhere');
         await openList(p);
         assert.equal(await p.evaluate(`${at('[data-wb-page-row="p2"] [data-wb-page-name]')}.getAttribute('aria-label')`), 'Second, changed');
@@ -6075,7 +6075,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const label = `${at('.wb-empty-agent .wb-cursor-name')}?.textContent`;
       try {
         await run.json(['write-db', board, JSON.stringify([{ op: 'update', path: 'board/meta', data: { title: 'Empty board' } }])]);
-        assert.ok(await p.waitFor(`!!${at('.wb-empty-stage')}`, 5000), 'no agent on the empty board while it works');
+        assert.ok(await p.waitFor(`!!${at('.wb-empty-stage')}`, OUTSIDE_WRITE_MS), 'no agent on the empty board while it works');
         assert.equal(await p.evaluate(`${at('.wb-empty-busy [role=status]')}.textContent`), 'The agent is working\u2026');
         assert.ok(await p.waitFor(`${label} === 'Usually a minute or two'`, 6000), `the line stays ${await p.evaluate(label)}`);
         assert.deepEqual(p.problems, []);
@@ -10618,14 +10618,14 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.equal(boxThread.label, 'Shape "Box"');
       // Someone moves the box 400 right in its file while the thread is open: the marks go with it.
       fs.writeFileSync(path.join(board, 'db/elements/box.json'), JSON.stringify({ ...elements.box, x: 800 }));
-      assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0]?.x === 800`, 8000), 'the move did not reach the page');
+      assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0]?.x === 800`, OUTSIDE_WRITE_MS), 'the move did not reach the page');
       assert.ok(await until(() => inkAt(790, 250), 4000), 'the marks did not follow the box');
       assert.equal(await inkAt(390, 250), false);
       await closeCard();
       // Gone: a faded pin where the marks were opens a card with the picture as it was posted, and says so.
       fs.rmSync(path.join(board, 'db/elements/box.json'));
       try {
-        assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0] === null`, 8000), 'the box is still on the board');
+        assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0] === null`, OUTSIDE_WRITE_MS), 'the box is still on the board');
         await clickOn(pin(boxThread.n));
         assert.ok(await p.waitFor(`${deep('[data-annotation-picture] img')}.length === 1`, 6000), 'no picture in the card');
         assert.match(await p.evaluate(`${deep('[data-annotation-picture] figcaption')}[0].textContent`), /changed/);
@@ -10634,7 +10634,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       } finally {
         fs.writeFileSync(path.join(board, 'db/elements/box.json'), JSON.stringify(elements.box));
       }
-      assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0]?.x === 400`, 8000));
+      assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0]?.x === 400`, OUTSIDE_WRITE_MS));
     });
 
     it('adds marks to a comment on an item and keeps the item as its place', async () => {
