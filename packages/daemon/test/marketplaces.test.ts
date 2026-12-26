@@ -149,7 +149,8 @@ function writeEntry(dir: string, o: { slug: string; uid: string; version?: strin
   if (o.preview) {
     mkdirSync(join(dir, 'preview'), { recursive: true });
     writeFileSync(join(dir, 'preview', 'card.png'), PNG);
-    manifest.gallery = { ...((manifest.gallery as object) ?? {}), preview: ['preview/card.png'] };
+    writeFileSync(join(dir, 'preview', 'page-2.png'), PNG);
+    manifest.gallery = { ...((manifest.gallery as object) ?? {}), preview: ['preview/card.png'], pages: ['preview/card.png', 'preview/page-2.png'] };
   }
   writeFileSync(join(dir, 'artifact-type.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   if (o.skill) writeFileSync(join(dir, 'SKILL.md'), o.skill);
@@ -451,6 +452,7 @@ describe('marketplace build: the lock', () => {
     assert.equal(entry.uid, TRANSLATE_UID);
     assert.equal(entry.base, null);
     assert.deepEqual(entry.gallery.preview, ['preview/card.png']);
+    assert.deepEqual(entry.gallery.pages, ['preview/card.png', 'preview/page-2.png']);
     assert.equal(entry.gallery.summary, 'Translate an article, keeping its voice.');
     assert.equal(entry.gallery.category, 'writing');
     assert.deepEqual(entry.gallery.tags, ['writing', 'language']);
@@ -1015,7 +1017,12 @@ describe('marketplaces.image', () => {
     assert.equal(json.body.type, 'image/png');
     assert.equal(json.body.dataUrl, `data:image/png;base64,${PNG.toString('base64')}`);
     const entries = (await get(R.marketplacesEntries, 'name=baoyu')).body.entries;
-    assert.equal(entries.find((e: any) => e.slug === 'translate').preview[0], `${R.marketplacesImage}?${query('preview/card.png')}`);
+    const translate = entries.find((e: any) => e.slug === 'translate');
+    assert.equal(translate.preview[0], `${R.marketplacesImage}?${query('preview/card.png')}`);
+    // Its example, page by page: the same route for each, and a page is served though no preview names it.
+    assert.deepEqual(translate.pages, ['preview/card.png', 'preview/page-2.png'].map((path) => `${R.marketplacesImage}?${query(path)}`));
+    assert.deepEqual((await get(R.marketplacesImage, query('preview/page-2.png'))).raw, PNG);
+    assert.ok(entries.some((e: any) => !('pages' in e)), 'one that lists none says nothing of them');
   });
 
   test('only the pictures an entry lists; one too large, or not what its name says, is refused', async () => {

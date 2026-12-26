@@ -149,6 +149,12 @@ agent; this browser remembers another choice for the next template. A template w
 output language, what to translate into) shows that one instead, and what you pick there is remembered for that template.
 See [Start one from the home page](custom-types.md#start-one-from-the-home-page).
 
+To see what a template makes before you start, move the pointer across its card's picture in **Templates**: it goes
+through the pages of the template's example, the first at the left and the last at the right. **Quick look**, at the
+picture's corner, shows them large: **←** and **→** turn the page, **↑** and **↓** go to the template before or after on the
+page, so you can go through a whole category (or what a search found) without closing it. **Use** starts the one you
+are looking at, and **About this template** opens its details. Nothing is installed by looking.
+
 **Used recently**, at the top of **Templates**, has the installed templates you used last. **Use again** opens the form
 with the choices you made last time and the same agent picked. What you wrote and the files you added are not kept.
 

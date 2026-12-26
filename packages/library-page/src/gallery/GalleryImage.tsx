@@ -4,15 +4,15 @@
  * is asked with `as=json` through the host and the `data:` URL it answers is shown. The page never asks a
  * marketplace's host for anything.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SettingsApi } from '../api.ts';
 import { useSettings } from '../settings/shared.tsx';
 import { imageQuery, imageRoute } from './logic.ts';
 
 /** The `data:` URLs read through a host, by route: a picture is asked once while the page is open. */
 const read = new Map<string, Promise<string | null>>();
-/** The most pictures kept. */
-const READ_MAX = 120;
+/** The most pictures kept: a screen of cards, and a few templates' pages gone through. */
+const READ_MAX = 240;
 
 /** The address to show a route's picture at: the host's own, or a `data:` URL read through it; null for none. */
 export function imageSource(api: SettingsApi, route: string): string | Promise<string | null> | null {
@@ -59,4 +59,42 @@ export function GalleryImage({ route, alt, className, fallback = null }: { route
   }, [api, route]);
   if (!src || failed) return <>{fallback}</>;
   return <img className={className} src={src} alt={alt} loading="lazy" decoding="async" draggable={false} referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+}
+
+/**
+ * The pictures of `routes` that have loaded, by route, each at the address to show it at: loaded while `on` (a card the
+ * pointer is over, a template looked at), and kept from then on, so the page can go from one to the next at once.
+ */
+export function useLoadedPictures(routes: readonly string[], on: boolean): ReadonlyMap<string, string> {
+  const { api } = useSettings();
+  const [loaded, setLoaded] = useState<ReadonlyMap<string, string>>(() => new Map());
+  // The images themselves, held so the browser keeps them ready; null while an address is asked for.
+  const asked = useRef(new Map<string, HTMLImageElement | null>());
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  const key = routes.join(' ');
+  useEffect(() => {
+    if (!on) return;
+    for (const route of routes) {
+      if (asked.current.has(route)) continue;
+      asked.current.set(route, null);
+      void Promise.resolve(imageSource(api, route)).then((src) => {
+        if (!live.current) return;
+        // One that could not be read is asked for again the next time these are wanted.
+        if (!src) return void asked.current.delete(route);
+        const image = new Image();
+        image.referrerPolicy = 'no-referrer';
+        image.onload = () => live.current && setLoaded((was) => new Map(was).set(route, src));
+        image.onerror = () => asked.current.delete(route);
+        image.src = src;
+        asked.current.set(route, image);
+      });
+    }
+  }, [api, key, on]);
+  return loaded;
 }

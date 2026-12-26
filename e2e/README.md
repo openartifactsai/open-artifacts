@@ -1911,6 +1911,15 @@ suite becomes a source and the first dialog has none.
 - The member's Templates (the home page at `/#templates`), the site in the source menu: its name and host, and a card for the type that names the site; its details name the site and its publisher, show its SKILL.md in full and link to its page on the site; beside the name, Use this template and Install; nothing is installed before Install is clicked, one click installs it from the page's address with no confirmation between, and the card then says installed, with Uninstall in Install's place. Settings → Types lists the type among the member's and links to Templates.
 - After the publisher publishes 1.1.0 the member's card offers the update, whose details say what it changes and which updates at a click, with no confirmation between; the third home's card is a clash, and its details suggest another id (`team-poll-cloud`), which she changes before Install (beside the name) installs it under that id at a click; the publisher's own home shows the type as published from this computer, with no button.
 
+**A quick look at templates** (`template-look.test.mjs`, Chrome only)
+
+- A real daemon in the test's own process, in a temporary home whose one marketplace is a folder on this computer: two templates with their example page by page (`gallery.pages`: four and three pages, each picture of its own colour), one with previews only, one with no picture.
+- A card's picture turns to the page under the mouse (at a tenth of its width the first of four, at the right edge the last), with a mark for each page; off the picture the card has its own again. Previews alone turn too. The card without a picture has no Quick look.
+- Quick look on a card opens its first page large, the picture shown being that page's: ← and → turn round the ends, ↑ and ↓ go to the template before or after (each at its first page), counting only those with a picture ("2 / 3"); the arrows over the picture, a small picture and the buttons at the top do the same. Escape closes it and the keyboard is back on the card's button. After a search it goes through what the search left.
+- About this template opens the details, whose pictures are the same pages; Use starts the template as its card does (a third party's asks first).
+- On a narrow page (a side panel) it takes the whole page, with nothing wider than it.
+- `OA_E2E_SHOTS=<folder>`: the card under the mouse and Quick look, wide and narrow, go there.
+
 **Templates on the home page** (`gallery.test.mjs`, Chrome only)
 
 - A real daemon, started in the test's own process from source in a temporary home, whose settings name only folder marketplaces on this computer (the official one is not read, and `OPEN_ARTIFACTS_GITHUB_API`/`_RAW` point at a port nobody listens on): `team` (its lock built with `marketplace build`: a template on Slides with two pictures and its words in Chinese, a template on Docs, and a type with its own page) and `broken` (a folder not there yet).

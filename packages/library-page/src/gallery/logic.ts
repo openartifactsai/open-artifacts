@@ -20,6 +20,7 @@ import {
   parseMarketplaceInstallSource,
   SITE_TYPE_STANDINGS,
   startPromptsOf,
+  TEMPLATE_LIMITS,
   templateI18nOf,
   type ArtifactTypeManifest,
   type GalleryEntry,
@@ -47,6 +48,8 @@ export const GALLERY_TEXT_LIMITS = Object.freeze({ name: 80, summary: 200, descr
 
 /** The most pictures an entry shows (a marketplace's limit is 6 previews, then the icon). */
 const IMAGES_MAX = 7;
+/** At most this many pages of its example an entry shows. */
+const PAGES_MAX = TEMPLATE_LIMITS.pages;
 /** The most languages of an entry's words kept. */
 const LANGUAGES_MAX = 20;
 
@@ -228,7 +231,9 @@ export function galleryEntryOf(value: unknown): GalleryEntry | null {
   if (!v || !str(v.key) || !str(v.slug) || !str(v.marketplace) || !str(v.uid) || !str(v.version)) return null;
   const key = parseEntryKey(v.key);
   if (!key || key.slug !== v.slug || key.marketplace !== v.marketplace) return null;
-  const images = (Array.isArray(v.preview) ? v.preview : []).filter((route): route is string => imageQuery(route) !== null).slice(0, IMAGES_MAX);
+  const pictures = (list: unknown, max: number) => (Array.isArray(list) ? list : []).filter((route): route is string => imageQuery(route) !== null).slice(0, max);
+  const images = pictures(v.preview, IMAGES_MAX);
+  const pages = pictures(v.pages, PAGES_MAX);
   const base = Array.isArray(v.base) ? v.base.filter(str).slice(0, 8) : null;
   const start = startFieldsOf(v);
   const i18n = entryI18nOf(v.i18n, start);
@@ -258,6 +263,7 @@ export function galleryEntryOf(value: unknown): GalleryEntry | null {
     network: words(v.network, 200, 50),
     files: filesOf(v.files),
     preview: images,
+    ...(pages.length ? { pages } : {}),
     icon: imageQuery(v.icon) ? (v.icon as string) : null,
     ...(i18n ? { i18n } : {}),
     standing: (SITE_TYPE_STANDINGS as readonly unknown[]).includes(v.standing) ? (v.standing as SiteTypeStanding) : 'new',
@@ -389,6 +395,8 @@ export interface GalleryCard {
   base: string[] | null;
   /** `marketplaces.image` routes: the previews, else the icon. */
   images: string[];
+  /** The same routes for its example, page by page: its `gallery.pages`, else its previews; none of its icon. */
+  pages: string[];
   version: string | null;
   standing: SiteTypeStanding;
   /** The type of this computer it is matched with, as the daemon matched it. */
@@ -433,6 +441,12 @@ function wordsIn(
   return { name, summary, description, tags, also };
 }
 
+/** Which of `count` pages the pointer is over, `x` into a picture `width` wide: each has an equal part of it. */
+export function pageUnder(x: number, width: number, count: number): number {
+  if (!(width > 0) || count < 1) return 0;
+  return Math.min(count - 1, Math.max(0, Math.floor((x / width) * count)));
+}
+
 /** A marketplace entry's card, in `lang`. */
 export function entryCard(entry: GalleryEntry, market?: Pick<MarketplaceView, 'official'>, lang = 'en'): GalleryCard {
   const said = wordsIn(entry.i18n, lang, { name: entry.name, title: entry.title, summary: entry.summary, description: entry.description, tags: entry.tags });
@@ -446,6 +460,7 @@ export function entryCard(entry: GalleryEntry, market?: Pick<MarketplaceView, 'o
     category: galleryCategoryOf(entry.category),
     base: entry.base,
     images: entry.preview.length ? entry.preview : entry.icon ? [entry.icon] : [],
+    pages: entry.pages?.length ? entry.pages : entry.preview,
     version: entry.version,
     standing: entry.standing,
     local: entry.local,
@@ -476,6 +491,7 @@ export function siteCard(type: TypesSiteType, site: Pick<TypesSite, 'remote' | '
     tags: [],
     base: null,
     images: [],
+    pages: [],
     version: type.version,
     standing: type.standing,
     local: type.local ? { id: type.local.id, version: type.local.version, scope: type.local.scope, ...(type.local.installedFrom ? { installedFrom: type.local.installedFrom } : {}) } : null,
@@ -512,6 +528,7 @@ export function localCard(type: TypeView, lang = 'en'): GalleryCard {
     category: galleryCategoryOf(type.category ?? type.gallery?.category),
     base: type.base?.length ? type.base : null,
     images: [],
+    pages: [],
     version: type.version,
     standing: 'installed',
     local: { id: type.id, version: type.version, scope: type.scope, ...(type.installedFrom ? { installedFrom: type.installedFrom } : {}) },

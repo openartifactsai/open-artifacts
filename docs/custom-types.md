@@ -215,7 +215,11 @@ The same commands work on both (`types list`, `check`, `pack`, `install`…); `t
   (not mentioned in the prompt, and leaving the base to the agent when other start prompts name a `base`, so say in
   `SKILL.md` how to choose). You can also add an `id: "auto"` prompt (with no `base`) to give Auto a custom label. When
   no start prompt names a base, the start form asks for it, and the first is the default.
-- `gallery`, `author`, `license`, `homepage`: what lists of templates show of it.
+- `gallery`, `author`, `license`, `homepage`: what lists of templates show of it. `gallery.preview` is one to six
+  pictures, the first on its card. `gallery.pages` is the example page by page, in order (every slide of a deck, say; at
+  most 24 pictures, which may be the same files): the card goes through them under the pointer, and **Quick look** and
+  the details show them large. Without it, they show `preview`. Each is a `.webp`, `.png` or `.jpg` of at most 1 MiB;
+  a version of Open Artifacts from before `gallery.pages` leaves it out and shows `preview`.
 - `i18n`: its words in other languages, by language tag (`"zh-CN": {…}`): `name`, `title`, `summary`, `description`,
   `gallery` (`title`, `summary`, `tags`), `inputs` (each one's `label`, `placeholder`, `help` and `options` names, by
   input id) and `templates` (each start prompt's `name`, by id). The home page shows the ones of its language, falling

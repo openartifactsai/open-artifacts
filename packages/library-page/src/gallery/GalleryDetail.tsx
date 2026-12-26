@@ -41,8 +41,8 @@ import { useTypeExport } from '../settings/TypeExport.tsx';
 import { fileSizeText } from '../start-form.ts';
 import { InstallCounted, useInstallCounted } from '../statistics.tsx';
 import { usePage } from '../store.ts';
-import { GalleryImage } from './GalleryImage.tsx';
 import { askedOf, cardOffer, cardStartView, isInstalledCard, previewBody, removalOf, templateFlow, type GalleryCard } from './logic.ts';
+import { Pictures } from './Pictures.tsx';
 import { cardTypeUrl } from './template-prompt.ts';
 import { basedOnText, CardArt, filesText, InstallCount, OfficialMark, standingText } from './TemplateCard.tsx';
 import type { MarketState } from './useGallery.ts';
@@ -69,40 +69,6 @@ const hostOf = (address: string): string => {
     return address;
   }
 };
-
-/** The pictures, one at a time and large, with the previous and next over it and a strip of them under it. */
-function Pictures({ images, t }: { images: readonly string[]; t: Translate }) {
-  const [at, setAt] = useState(0);
-  const n = images.length;
-  const shown = Math.min(at, n - 1);
-  const label = (i: number) => t('gallery.picture', { n: String(i + 1), count: String(n) });
-  return (
-    <div className="oa-gshow" data-testid="gallery-pictures" data-at={shown}>
-      <div className="oa-gshow-frame">
-        <GalleryImage key={images[shown]} route={images[shown]!} alt={label(shown)} className="oa-gshow-img" fallback={<span className="oa-gshow-empty" aria-hidden="true" />} />
-        {n > 1 && (
-          <>
-            <button type="button" className="oa-gshow-step" data-side="prev" aria-label={t('gallery.prev')} data-testid="gallery-picture-prev" onClick={() => setAt((shown - 1 + n) % n)}>
-              <Icon d="M10 3.5 5.5 8l4.5 4.5" size={16} />
-            </button>
-            <button type="button" className="oa-gshow-step" data-side="next" aria-label={t('gallery.next')} data-testid="gallery-picture-next" onClick={() => setAt((shown + 1) % n)}>
-              <Icon d="m6 3.5 4.5 4.5L6 12.5" size={16} />
-            </button>
-          </>
-        )}
-      </div>
-      {n > 1 && (
-        <div className="oa-gshow-strip">
-          {images.map((route, i) => (
-            <button key={route} type="button" className="oa-gshow-thumb" aria-label={label(i)} aria-current={i === shown ? 'true' : undefined} onClick={() => setAt(i)}>
-              <GalleryImage route={route} alt="" className="oa-gshow-thumb-img" fallback={<span className="oa-gshow-empty" aria-hidden="true" />} />
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /** Its SKILL.md, read with the package when the details open. */
 type SkillRead = { status: 'loading' } | { status: 'ready'; preview: TypePackagePreview } | { status: 'error'; error: string } | { status: 'none' };
@@ -188,6 +154,9 @@ export function GalleryDetail({
   // A narrow page (a side panel): the details take the whole page, their buttons at its foot.
   const narrow = useNarrow();
   const [settled, setSettled] = useState<Settled | null>(null);
+  // Its example page by page, else its previews, else its icon.
+  const pictures = card.pages.length > 0 ? card.pages : card.images;
+  const [pictureAt, setPictureAt] = useState(0);
   // The card as it stands now: as just installed or uninstalled here, until the sources say so themselves.
   const now: GalleryCard = settled ? { ...card, ...settled } : card;
   const offer = cardOffer(now);
@@ -515,8 +484,8 @@ export function GalleryDetail({
       )}
       <div className="oa-gdetail" data-gallery-detail={card.key} data-standing={now.standing} data-step="info" data-doing={doing ?? undefined}>
         <div className="oa-gdetail-media">
-          {card.images.length > 0 ? (
-            <Pictures images={card.images} t={t} />
+          {pictures.length > 0 ? (
+            <Pictures images={pictures} at={pictureAt} onAt={setPictureAt} t={t} />
           ) : (
             <div className="oa-gshow-frame oa-gdetail-art">
               <CardArt card={card} size={56} />

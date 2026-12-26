@@ -245,14 +245,15 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
       assert.ok(await page.waitFor(GALLERY, 10000), 'Templates did not open');
       assert.equal(await address(page), '/#templates');
       assert.ok(await page.waitFor(`!!document.querySelector('${card('memo-deck@team')}') && !!document.querySelector('${card('poll@team')}')`, 20000), `no team cards: ${await page.evaluate('document.body.innerText.slice(0, 800)')}`);
-      // A card: its name, what it gives, its marketplace; one button, which starts it.
+      // A card: its name, what it gives, its marketplace; one button, which starts it, and Quick look.
       const deck = card('memo-deck@team');
       assert.equal(await text(page, `${deck} .oa-gcard-name`), 'Memo deck');
       assert.equal(await text(page, `${deck} .oa-gcard-line`), 'Five slides from a memo, in the team style.');
       assert.equal(await text(page, `${deck} [data-testid=template-card-from]`), 'Team kits');
       assert.equal(await page.evaluate(`document.querySelector('${deck}').dataset.standing`), 'new');
       assert.equal(await page.evaluate(`!!document.querySelector('${deck} [data-testid=gallery-card-standing]')`), false, 'nothing said while not installed');
-      assert.equal(await page.evaluate(`document.querySelectorAll('${deck} button').length`), 1, 'the card is one button');
+      assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('${deck} button')].map(b => b.dataset.testid)`), ['template-use', 'template-look'], 'the card is one button, with Quick look at its picture');
+      assert.equal(await page.evaluate(`document.querySelectorAll('${card('poll@team')} button').length`), 1, 'one without a picture has no Quick look');
       assert.equal(await page.evaluate(`document.querySelector('${deck} [data-testid=template-use]').getAttribute('aria-label')`), 'Use Memo deck');
       assert.equal(await page.evaluate(`document.querySelector('${deck} [data-testid=template-official]')`), null, 'no Official mark on a marketplace that is not the official one');
       // Its first picture comes through the daemon, never from the marketplace's own address.

@@ -101,13 +101,15 @@ export interface MarketplaceLockEntry {
   base: string[] | null;
   intents: string[];
   when?: string;
-  /** The gallery fields, resolved ({@link galleryOf}); `preview` paths relative to the entry's folder. */
+  /** The gallery fields, resolved ({@link galleryOf}); `preview` and `pages` paths relative to the entry's folder. */
   gallery: {
     title?: string;
     summary?: string;
     category?: string;
     tags: string[];
     preview: string[];
+    /** Absent without any, and in a lock written before there were pages. */
+    pages?: string[];
     needs: string[];
     related: string[];
     series?: string;
@@ -340,6 +342,8 @@ export interface GalleryEntry {
   files: { count: number; bytes: number } | null;
   /** `marketplaces.image` routes (relative to the Library API), one per preview, then the icon; null without one. */
   preview: string[];
+  /** The same routes for its example, page by page (`gallery.pages`); absent when it lists none. */
+  pages?: string[];
   icon: string | null;
   /** Its words in other languages (`i18nFor` picks the page's); absent when it has none. */
   i18n?: ManifestI18n;

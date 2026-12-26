@@ -4,16 +4,19 @@
  * marketplace's entries only), what to give it and what it gives, and, in small, where a third party's comes from and
  * how it stands here (installed, an update waiting).
  *
- * The whole card is one button: it starts the template (its form, whose own link shows the details), or shows the
+ * Its picture goes through the example's pages as the pointer moves across it, from the first at its left to the last at
+ * its right, with a mark for each along its foot; Quick look, at its corner, shows them large (QuickLook.tsx).
+ *
+ * But for Quick look, the whole card is one button: it starts the template (its form, whose own link shows the details), or shows the
  * details where a click cannot start it (`cardStarts`, logic.ts). What it is built on and how often it was installed
  * are in its details. Everything a publisher wrote is text.
  */
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 import { isKey, type Translate } from '../i18n.ts';
 import { Icon, ICON, isKnownType, TypeIcon, typeStyle } from '../look.tsx';
-import { GalleryImage } from './GalleryImage.tsx';
+import { GalleryImage, useLoadedPictures } from './GalleryImage.tsx';
 import { installsText, installsTitle } from '../statistics-view.ts';
-import type { GalleryCard, TemplateCardView } from './logic.ts';
+import { pageUnder, type GalleryCard, type TemplateCardView } from './logic.ts';
 
 /** How many templates, in the page's words ("1 template", "3 templates"). */
 export const templatesText = (t: Translate, count: number): string => (count === 1 ? t('gallery.templatesOne') : t('gallery.templatesMany', { count: String(count) }));
@@ -82,7 +85,29 @@ function stateText(card: GalleryCard, view: TemplateCardView, t: Translate): str
   return standingText(card, t);
 }
 
-export function TemplateCard({ card, view, takes, gives, starts, t, onPick }: {
+/** How long the pointer stays on a card before its pages load. */
+const PAGES_WAIT_MS = 90;
+
+/** The page of a card's example under the pointer, as loaded so far: null while the pointer is elsewhere. */
+function usePageUnder(pages: readonly string[]) {
+  const [at, setAt] = useState<number | null>(null);
+  // A pointer on its way across the cards loads nothing: its pages load once it stays on one.
+  const [stayed, setStayed] = useState(false);
+  const over = at !== null;
+  useEffect(() => {
+    if (!over) return setStayed(false);
+    const timer = setTimeout(() => setStayed(true), PAGES_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [over]);
+  const loaded = useLoadedPictures(pages, stayed);
+  const last = useRef<string | null>(null);
+  if (at === null) last.current = null;
+  // A page still loading leaves the one before it (or the card's own picture) where it is.
+  else last.current = loaded.get(pages[at] ?? '') ?? last.current;
+  return { at, src: last.current, setAt };
+}
+
+export function TemplateCard({ card, view, takes, gives, starts, t, onPick, onLook }: {
   card: GalleryCard;
   view: TemplateCardView;
   /** What to give it (`startTakes`); '' when it asks for nothing to be written or added. */
@@ -93,11 +118,31 @@ export function TemplateCard({ card, view, takes, gives, starts, t, onPick }: {
   starts: boolean;
   t: Translate;
   onPick(): void;
+  /** Quick look; absent for one without a picture. */
+  onLook?: () => void;
 }) {
   const id = useId();
+  const picture = useRef<HTMLSpanElement>(null);
+  const turning = usePageUnder(card.pages);
+  // A finger goes over the cards to scroll: only a mouse or a pen turns the pages. Over Quick look they stay.
+  const onPointer = (event: PointerEvent) => {
+    if (event.pointerType === 'touch' || card.pages.length < 2 || (event.target as Element).closest?.('.oa-gcard-look')) return;
+    const box = picture.current?.getBoundingClientRect();
+    if (!box) return;
+    turning.setAt(event.clientY < box.bottom ? pageUnder(event.clientX - box.left, box.width, card.pages.length) : null);
+  };
   const state = stateText(card, view, t);
   return (
-    <li className="oa-gcard" data-gallery-card={card.key} data-standing={card.standing} data-testid="template-card">
+    <li
+      className="oa-gcard"
+      data-gallery-card={card.key}
+      data-standing={card.standing}
+      data-testid="template-card"
+      data-page={turning.at ?? undefined}
+      onPointerEnter={onPointer}
+      onPointerMove={onPointer}
+      onPointerLeave={() => turning.setAt(null)}
+    >
       <button
         type="button"
         className="oa-gcard-open"
@@ -106,8 +151,18 @@ export function TemplateCard({ card, view, takes, gives, starts, t, onPick }: {
         aria-describedby={`${id}-about`}
         onClick={onPick}
       >
-        <span className="oa-gcard-pic">
+        <span ref={picture} className="oa-gcard-pic">
           <CardArt card={card} />
+          {turning.at !== null && (
+            <>
+              {turning.src && <img className="oa-gcard-page" src={turning.src} alt="" draggable={false} referrerPolicy="no-referrer" />}
+              <span className="oa-gcard-marks" aria-hidden="true">
+                {card.pages.map((route, i) => (
+                  <span key={route} data-on={i === turning.at ? 'true' : undefined} />
+                ))}
+              </span>
+            </>
+          )}
         </span>
         <span className="oa-gcard-body">
           <span className="oa-gcard-title">
@@ -154,6 +209,12 @@ export function TemplateCard({ card, view, takes, gives, starts, t, onPick }: {
           </span>
         </span>
       </button>
+      {onLook && (
+        <button type="button" className="oa-gcard-look" data-testid="template-look" aria-label={t('gallery.lookNamed', { name: card.name })} onClick={onLook}>
+          <Icon d={ICON.look} size={14} />
+          {t('gallery.look')}
+        </button>
+      )}
     </li>
   );
 }

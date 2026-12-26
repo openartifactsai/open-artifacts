@@ -1982,6 +1982,9 @@ when its controller is released, another replaces it or the page reloads.
   marketplace on its own (a failure marks that marketplace in the source menu and stays where its cards would be, with
   Retry; one still reading after 8 s says it is slow, until the daemon's own time limit answers), and `types.sites` for
   the connected sites in that menu (`sourceChips`: each source's count for the search, every category);
+  a card's `pages` (the manifest's `gallery.pages`, else its previews; each a `marketplaces.image` route) load once
+  the pointer stays on it (`useLoadedPictures`) and turn with it (`pageUnder`), and Quick look (`gallery/QuickLook.tsx`)
+  shows them large and goes through the cards listed;
   `gallery/logic.ts` caps and flattens every publisher string (no HTML)
   and picks the page language's words with `i18nFor`. `galleryEntryOf` keeps an entry's `inputs` and `templates` as
   the protocol reads a manifest's (`inputsOf`, `startPromptsOf`, `TEMPLATE_LIMITS`), their `i18n` words

@@ -32,8 +32,7 @@ import {
   templateBases,
   templateFileProblems,
   templateManifestProblems,
-  type ManifestInput,
-} from '../src/index.ts';
+  type ManifestInput, TEMPLATE_LIMITS } from '../src/index.ts';
 
 test('bases: a string or a list, trimmed, without repeats; the starter folder has the base under it only for several', () => {
   assert.deepEqual(templateBases({ base: 'slides' }), ['slides']);
@@ -103,6 +102,10 @@ test('inputs and the gallery are cut to what is well formed', () => {
   const g = galleryOf({ title: 'Top', gallery: { summary: 'S', tags: ['a', 'a', 'b'], preview: ['preview/1.webp'] } });
   assert.equal(g.title, 'Top');
   assert.deepEqual(g.tags, ['a', 'b']);
+  assert.deepEqual(g.pages, [], 'no pages of its example');
+  const pages = Array.from({ length: TEMPLATE_LIMITS.pages + 3 }, (_, i) => `preview/${i + 1}.webp`);
+  const deck = galleryOf({ gallery: { preview: pages, pages: [...pages, 7 as never] } });
+  assert.deepEqual([deck.preview, deck.pages], [pages.slice(0, TEMPLATE_LIMITS.previews), pages.slice(0, TEMPLATE_LIMITS.pages)]);
 });
 
 test('template rules: built-in bases, inputs, prompt references, previews', () => {
@@ -131,6 +134,10 @@ test('template rules: built-in bases, inputs, prompt references, previews', () =
   assert.ok(codes({ gallery: { preview: ['https://x/y.png'] } }).includes('gallery_preview_path'));
   assert.ok(codes({ gallery: { preview: ['preview/1.gif'] } }).includes('gallery_preview_format'));
   assert.ok(codes({ gallery: { preview: ['preview/1.png'] } }, ['artifact-type.json']).includes('gallery_preview_missing'));
+  assert.deepEqual(codes({ gallery: { preview: ['preview/1.png'], pages: ['preview/1.png', 'preview/2.png'] } }, ['preview/1.png', 'preview/2.png']), []);
+  assert.deepEqual(codes({ gallery: { pages: ['../1.png', 'preview/1.gif', 'preview/3.png'] } }, ['preview/1.gif']), ['gallery_pages_path', 'gallery_pages_format', 'gallery_pages_missing']);
+  assert.deepEqual(codes({ gallery: { pages: 'preview/1.png' } }), ['gallery_pages_invalid']);
+  assert.deepEqual(codes({ gallery: { pages: Array.from({ length: TEMPLATE_LIMITS.pages + 1 }, () => 'preview/1.png') } }), ['gallery_pages_too_many']);
   assert.ok(codes({ base: 'docs', starter: 'start' }, ['artifact-type.json']).includes('template_starter_missing'));
 });
 

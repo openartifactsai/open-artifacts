@@ -30,6 +30,7 @@ import { GalleryDetail } from './GalleryDetail.tsx';
 import { MakeTemplateDialog } from './MakeTemplate.tsx';
 import { startTakes } from '../start-form.ts';
 import { cardAt, cardStarts, cardStartView, categoriesOf, categoryName, filterCards, galleryCards, recentTemplates, removeAnswerOf, sourceChips, templateCardView, type GalleryCard, type GalleryTab, type SourceChip } from './logic.ts';
+import { QuickLook } from './QuickLook.tsx';
 import { RecentTemplates } from './RecentTemplates.tsx';
 import { OfficialMark, TemplateCard, templatesText } from './TemplateCard.tsx';
 import { useGalleryData, useSlow, type MarketState } from './useGallery.ts';
@@ -298,6 +299,8 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
   // Make your own template: the sentence for an agent, or the New type form.
   const [making, setMaking] = useState<'describe' | 'form' | null>(null);
   const [installing, setInstalling] = useState(false);
+  // The template a quick look is at (its card's key); null when none is open.
+  const [looking, setLooking] = useState<string | null>(null);
 
   const markets = data.markets ?? [];
   const sites: TypesSite[] = data.sites.sites?.sites ?? [];
@@ -326,6 +329,9 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
   const categories = categoriesOf(inTab);
   const pickedCategory = categories.includes(category) ? category : '';
   const shown = filterCards(cards, { tab: shownTab, query, category: pickedCategory, categoryName: named });
+  const lookable = shown.filter((card) => card.pages.length > 0);
+  const startsHere = (card: GalleryCard) => cardStarts(card, tileOf(card), canCreate);
+  const start = (card: GalleryCard) => startTemplate(card, { marketTitle: card.source.kind === 'marketplace' ? marketTitle(card.source.name) : null });
   const tileOf = (card: GalleryCard) => (card.local ? tiles.find((tile) => tile.id === card.local!.id) : undefined);
   const recent = useMemo(() => (canCreate ? recentTemplates(cards, artifacts, narrow ? 2 : 4) : []), [canCreate, cards, artifacts, narrow]);
   const browsing = shownTab === 'all' && !query.trim() && !pickedCategory;
@@ -473,7 +479,7 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
         <ul className="oa-gallery-grid" data-testid="gallery-cards">
           {shown.map((card) => {
             const tile = tileOf(card);
-            const starts = cardStarts(card, tile, canCreate);
+            const starts = startsHere(card);
             const form = cardStartView(card, tile, lang);
             return (
               <TemplateCard
@@ -484,7 +490,8 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
                 gives={form.about || card.summary}
                 starts={starts}
                 t={t}
-                onPick={() => (starts ? startTemplate(card, { marketTitle: card.source.kind === 'marketplace' ? marketTitle(card.source.name) : null }) : openGallery(card.key))}
+                onPick={() => (starts ? start(card) : openGallery(card.key))}
+                {...(card.pages.length > 0 ? { onLook: () => setLooking(card.key) } : {})}
               />
             );
           })}
@@ -551,6 +558,25 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
           </div>
         )}
       </section>
+      {looking !== null && !open && lookable.some((card) => card.key === looking) && (
+        <QuickLook
+          cards={lookable}
+          at={looking}
+          narrow={narrow}
+          starts={startsHere}
+          t={t}
+          onLook={setLooking}
+          onClose={() => setLooking(null)}
+          onUse={(card) => {
+            setLooking(null);
+            start(card);
+          }}
+          onDetails={(card) => {
+            setLooking(null);
+            openGallery(card.key);
+          }}
+        />
+      )}
       {open && (
         <GalleryDetail
           key={open.key}

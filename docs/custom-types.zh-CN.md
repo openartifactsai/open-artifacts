@@ -195,7 +195,10 @@ open-artifacts types from ./saved-page/index.html --id cite-check --scope projec
   有多个开始提示词时，**做什么**默认是**自动**（不写进提示词；若其他开始提示词指定了 `base`，也一并把 base 交给 agent
   决定，怎么选要写在 `SKILL.md` 里）。也可以显式写一条不带 `base` 的 `id: "auto"` 提示词来自定义「自动」的显示名称。
   所有开始提示词都没写 `base` 时，由开始表单来问，默认是第一个。
-- `gallery`、`author`、`license`、`homepage`：模板列表里展示的信息。
+- `gallery`、`author`、`license`、`homepage`：模板列表里展示的信息。`gallery.preview` 是一到六张图，第一张放在卡片上。
+  `gallery.pages` 按顺序列出示例的每一页（比如一套幻灯片的每一张，最多 24 张，可以和 `preview` 用同样的文件）：鼠标在卡片上
+  移动时逐页翻看，**快速预览**和详情里看大图。没写时用 `preview`。每张是 `.webp`、`.png` 或 `.jpg`，不超过 1 MiB。还不认识
+  `gallery.pages` 的旧版本会忽略它，只显示 `preview`。
 - `i18n`：其他语言的文字，按语言标签分（`"zh-CN": {…}`）：`name`、`title`、`summary`、`description`、`gallery`
   （`title`、`summary`、`tags`）、`inputs`（按输入 id，每项的 `label`、`placeholder`、`help` 和 `options` 的显示名）和
   `templates`（按 id，每个开始提示词的 `name`）。首页用它所用语言的那一份，没有就用去掉地区的语言，再没有就用清单本身的

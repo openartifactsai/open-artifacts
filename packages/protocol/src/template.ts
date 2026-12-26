@@ -35,6 +35,8 @@ export const TEMPLATE_LIMITS = Object.freeze({
   templateName: 80,
   prompt: 2000,
   previews: 6,
+  /** `gallery.pages`: a whole example deck. */
+  pages: 24,
   previewBytes: 1024 * 1024,
   tags: 12,
   tag: 32,
@@ -173,10 +175,11 @@ export function startPromptLeavesBase(bases: readonly string[], prompts: readonl
 }
 
 /** The gallery fields of a manifest, its top-level `title`, `summary` and `category` under its own, cut to the limits. */
-export function galleryOf(manifest: ArtifactTypeManifest | null | undefined): Required<Pick<ManifestGallery, 'tags' | 'preview' | 'needs' | 'related'>> & Pick<ManifestGallery, 'title' | 'summary' | 'category' | 'series'> {
+export function galleryOf(manifest: ArtifactTypeManifest | null | undefined): Required<Pick<ManifestGallery, 'tags' | 'preview' | 'pages' | 'needs' | 'related'>> & Pick<ManifestGallery, 'title' | 'summary' | 'category' | 'series'> {
   const g: ManifestGallery = manifest?.gallery && typeof manifest.gallery === 'object' ? manifest.gallery : {};
   const words = (list: unknown, n: number, max: number): string[] =>
     [...new Set((Array.isArray(list) ? list : []).map((x) => text(x, max)).filter(Boolean))].slice(0, n);
+  const files = (list: unknown, n: number): string[] => (Array.isArray(list) ? list : []).filter((p): p is string => typeof p === 'string' && !!p).slice(0, n);
   const title = text(g.title, TEMPLATE_LIMITS.title) || text(manifest?.title, TEMPLATE_LIMITS.title);
   const summary = text(g.summary, TEMPLATE_LIMITS.summary) || text(manifest?.summary, TEMPLATE_LIMITS.summary);
   const category = text(g.category, 40) || text(manifest?.category, 40);
@@ -187,7 +190,8 @@ export function galleryOf(manifest: ArtifactTypeManifest | null | undefined): Re
     ...(category ? { category } : {}),
     ...(series ? { series } : {}),
     tags: words(g.tags, TEMPLATE_LIMITS.tags, TEMPLATE_LIMITS.tag),
-    preview: (Array.isArray(g.preview) ? g.preview : []).filter((p): p is string => typeof p === 'string' && !!p).slice(0, TEMPLATE_LIMITS.previews),
+    preview: files(g.preview, TEMPLATE_LIMITS.previews),
+    pages: files(g.pages, TEMPLATE_LIMITS.pages),
     needs: words(g.needs, TEMPLATE_LIMITS.needs, 40),
     related: words(g.related, TEMPLATE_LIMITS.related, 64),
   };
@@ -486,19 +490,22 @@ export function templateManifestProblems(manifest: ArtifactTypeManifest & Record
 
   const g = manifest.gallery as unknown;
   if (g !== undefined && (!g || typeof g !== 'object' || Array.isArray(g))) out.push(fileProblem('gallery_invalid', '"gallery" is an object.'));
-  const preview = g && typeof g === 'object' ? (g as ManifestGallery).preview : undefined;
-  if (preview !== undefined) {
-    if (!Array.isArray(preview)) out.push(fileProblem('gallery_preview_invalid', '"gallery.preview" is a list of picture files in the type folder.'));
-    else {
-      if (preview.length > TEMPLATE_LIMITS.previews) out.push(fileProblem('gallery_preview_too_many', `${preview.length} previews: at most ${TEMPLATE_LIMITS.previews}.`));
-      for (const p of preview) {
-        if (typeof p !== 'string' || !p || p.startsWith('/') || p.includes('..') || p.includes('\\') || /^[a-z][a-z0-9+.-]*:/i.test(p)) {
-          out.push(fileProblem('gallery_preview_path', `gallery.preview ${JSON.stringify(p)}: a picture file in the type folder (preview/1.webp).`));
-          continue;
-        }
-        if (!PREVIEW_EXTENSIONS.some((ext) => p.toLowerCase().endsWith(ext))) out.push(fileProblem('gallery_preview_format', `gallery.preview ${p}: a .webp, .png or .jpg picture.`));
-        if (files && !files.includes(p)) out.push(fileProblem('gallery_preview_missing', `gallery.preview names ${p}, which the type does not have.`));
+  // `preview` (the card's pictures) and `pages` (the example, page by page) are lists of the same kind of file.
+  for (const [field, max] of [['preview', TEMPLATE_LIMITS.previews], ['pages', TEMPLATE_LIMITS.pages]] as const) {
+    const list = g && typeof g === 'object' ? ((g as ManifestGallery)[field] as unknown) : undefined;
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) {
+      out.push(fileProblem(`gallery_${field}_invalid`, `"gallery.${field}" is a list of picture files in the type folder.`));
+      continue;
+    }
+    if (list.length > max) out.push(fileProblem(`gallery_${field}_too_many`, `${list.length} ${field === 'preview' ? 'previews' : 'pages'}: at most ${max}.`));
+    for (const p of list) {
+      if (typeof p !== 'string' || !p || p.startsWith('/') || p.includes('..') || p.includes('\\') || /^[a-z][a-z0-9+.-]*:/i.test(p)) {
+        out.push(fileProblem(`gallery_${field}_path`, `gallery.${field} ${JSON.stringify(p)}: a picture file in the type folder (preview/1.webp).`));
+        continue;
       }
+      if (!PREVIEW_EXTENSIONS.some((ext) => p.toLowerCase().endsWith(ext))) out.push(fileProblem(`gallery_${field}_format`, `gallery.${field} ${p}: a .webp, .png or .jpg picture.`));
+      if (files && !files.includes(p)) out.push(fileProblem(`gallery_${field}_missing`, `gallery.${field} names ${p}, which the type does not have.`));
     }
   }
   if (manifest.author !== undefined && (!manifest.author || typeof manifest.author !== 'object' || typeof manifest.author.name !== 'string')) {

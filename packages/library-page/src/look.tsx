@@ -178,6 +178,8 @@ export const ICON = {
   caret: 'm4.75 6.5 3.25 3.25 3.25-3.25',
   search: <><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></>,
   clear: 'm4.5 4.5 7 7m0-7-7 7',
+  /** An eye: a quick look at a template. */
+  look: <><path d="M1.75 8S4 3.75 8 3.75 14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8Z" /><circle cx="8" cy="8" r="1.75" /></>,
   filter: 'M2.5 4.5h11M4.5 8h7M6.5 11.5h3',
   list: <><path d="M5.75 4h7.75M5.75 8h7.75M5.75 12h7.75" /><path d="M2.5 4h.01M2.5 8h.01M2.5 12h.01" strokeWidth="1.8" /></>,
   grid: <><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /></>,

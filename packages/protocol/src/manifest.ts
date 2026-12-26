@@ -81,6 +81,12 @@ export interface ManifestGallery {
   tags?: string[];
   /** Pictures in the type folder (`.webp`, `.png`, `.jpg`; at most 6, 1 MiB each), the first on the card. */
   preview?: string[];
+  /**
+   * The example, page by page and in order (every slide of a deck, say): what a card goes through under the pointer
+   * and the quick look shows. Pictures as {@link preview}'s, which may be some of them; at most 24. Without it, both
+   * show `preview`.
+   */
+  pages?: string[];
   /** Connectors the type works with, by name (`["github"]`): the card says it needs them. */
   needs?: string[];
   /** Slugs of types that go with this one: the details list them as companions. */

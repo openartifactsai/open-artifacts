@@ -532,6 +532,8 @@ export function lockEntryOf(
   const icon = iconFile && has(iconFile) ? iconFile : o.paths?.includes('icon.svg') ? 'icon.svg' : null;
   const license = plain(m.license, 60);
   const homepage = httpsUrl(m.homepage);
+  const pictures = (list: readonly string[]) => list.filter((p) => has(p) && PREVIEW_EXTENSIONS.some((ext) => p.toLowerCase().endsWith(ext)));
+  const pages = pictures(g.pages);
   const author = authorOf(m.author);
   const when = plain(m.when, MARKETPLACE_LIMITS.description);
   const i18n = templateI18nOf(m);
@@ -550,7 +552,8 @@ export function lockEntryOf(
       ...(g.summary ? { summary: g.summary } : {}),
       ...(g.category ? { category: g.category } : {}),
       tags: g.tags,
-      preview: g.preview.filter((p) => has(p) && PREVIEW_EXTENSIONS.some((ext) => p.toLowerCase().endsWith(ext))),
+      preview: pictures(g.preview),
+      ...(pages.length ? { pages } : {}),
       needs: g.needs,
       related: g.related,
       ...(g.series ? { series: g.series } : {}),
@@ -1264,7 +1267,10 @@ export class Marketplaces {
       name,
       marketplace,
       // Pictures are served from what was kept of a marketplace added here: none yet.
-      entries: entries.map((e) => ({ ...this.galleryEntry(name, e, locals, installed), preview: [], icon: null })),
+      entries: entries.map((e) => {
+        const { pages: _pages, ...entry } = this.galleryEntry(name, e, locals, installed);
+        return { ...entry, preview: [], icon: null };
+      }),
       added: same ? same.name : null,
       nameTaken,
       ...(clean.length ? { notes: clean } : {}),
@@ -1464,6 +1470,7 @@ export class Marketplaces {
       network: entry.network,
       files: entryFiles(entry),
       preview: g.preview.map(image),
+      ...(g.pages?.length ? { pages: g.pages.map(image) } : {}),
       icon: entry.icon ? image(entry.icon) : null,
       ...(entry.i18n ? { i18n: entry.i18n } : {}),
       ...this.standing(entry, locals, installed),
@@ -1642,7 +1649,7 @@ export class Marketplaces {
   }
 
   /**
-   * `GET marketplaces.image?name=&slug=&path=`: one of an entry's pictures (a preview or its icon, nothing else of it),
+   * `GET marketplaces.image?name=&slug=&path=`: one of an entry's pictures (a preview, a page or its icon, nothing else),
    * fetched once and kept: at most {@link MARKETPLACE_LIMITS.imageBytes}, a PNG, JPEG, WebP, GIF or SVG by its name and
    * by its first bytes, checked against its sha256 when the lock lists it.
    */
@@ -1650,7 +1657,7 @@ export class Marketplaces {
     const setting = this.setting(name);
     const read = cachedRead(name, setting.source);
     const entry = read?.entries.find((e) => e.slug === slug);
-    if (!read || !entry || !(entry.gallery.preview.includes(path) || entry.icon === path)) throw failure('not_found', `${name} lists no picture ${path} for ${slug}.`);
+    if (!read || !entry || !(entry.gallery.preview.includes(path) || entry.gallery.pages?.includes(path) || entry.icon === path)) throw failure('not_found', `${name} lists no picture ${path} for ${slug}.`);
     const type = imageTypeOf(path);
     if (!type) throw failure('invalid', `${path} is not a picture (.png, .jpg, .webp, .gif or .svg).`);
     const key = sha256(`${read.at}\0${entry.digest ?? entry.version}\0${slug}\0${path}`);

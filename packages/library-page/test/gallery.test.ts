@@ -41,6 +41,7 @@ import {
   mayMakeTemplates,
   marketplacesOf,
   officialCards,
+  pageUnder,
   plainBlock,
   plainText,
   previewBody,
@@ -143,6 +144,13 @@ describe('gallery: what the daemon answers, read as text', () => {
       assert.equal(imageQuery(bad), null, String(bad));
     const read = entry('translate', { preview: [route, 'https://evil.example/x.png', 'javascript:alert(1)'], icon: 'https://evil.example/i.png' });
     assert.deepEqual(read.preview, [route]);
+    assert.equal('pages' in read, false, 'no pages listed');
+    const pages = Array.from({ length: TEMPLATE_LIMITS.pages + 2 }, (_, i) => IMG('translate', `preview/${i + 1}.webp`));
+    const deck = entry('translate', { preview: [route], pages: ['https://evil.example/x.png', ...pages] });
+    assert.deepEqual(deck.pages, pages.slice(0, TEMPLATE_LIMITS.pages));
+    assert.deepEqual([entryCard(deck).images, entryCard(deck).pages], [[route], deck.pages], 'the card keeps its picture; its pages are the example’s');
+    assert.deepEqual(entryCard(read).pages, [route], 'without pages, the previews');
+    assert.deepEqual(entryCard(entry('translate', { preview: [], icon: IMG('translate', 'icon.svg') })).pages, [], 'never the icon');
     assert.equal(read.icon, null);
   });
 
@@ -1027,6 +1035,11 @@ describe('gallery routes, words and CSS', () => {
     for (const route of market) assert.ok(route in SETTINGS_ROUTES, route);
     assert.equal(SETTINGS_ROUTES['marketplaces.image'], 'GET');
     assert.equal(SETTINGS_ROUTES['marketplaces.add'], 'POST');
+  });
+
+  it('turns to the page under the pointer: each has an equal part of the picture', () => {
+    assert.deepEqual([0, 9, 10, 55, 99, 100, 140].map((x) => pageUnder(x, 100, 10)), [0, 0, 1, 5, 9, 9, 9]);
+    assert.deepEqual([pageUnder(-3, 100, 10), pageUnder(5, 0, 10), pageUnder(5, 100, 0)], [0, 0, 0]);
   });
 
   it('has its words in every language, with the same placeholders, in the page’s words', () => {
