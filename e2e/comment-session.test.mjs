@@ -25,6 +25,7 @@ import { after, afterEach, before, describe, it } from 'node:test';
 import { createHarness } from '@openartifactsai/harness-kit';
 import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { freePort } from './lib/docs-rig.mjs';
+import { CARET_SET } from './lib/editor.mjs';
 import { until } from './lib/http.mjs';
 import { browserOff, removeTmp, repoRoot, skipFor, tmpDir } from './lib/target.mjs';
 
@@ -127,6 +128,7 @@ describe('choosing who gets a comment', { skip: skip() }, () => {
         p.closest('.ProseMirror').focus();
         const node = document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode();
         getSelection().setBaseAndExtent(node, 0, node, node.length);
+        ${CARET_SET};
         return true;
       })()`);
       await sleep(200);
@@ -345,7 +347,8 @@ describe('choosing who gets a comment', { skip: skip() }, () => {
     assert.ok(await until(() => addresses().length === 1, 15000), 'the app was not opened');
     assert.match(addresses()[0], /^claude:\/\/code\/new\?q=/);
     assert.ok(decodeURIComponent(addresses()[0]).includes(id), 'the message does not name the artifact');
-    assert.equal(ownerOf(id), null, 'no session has it until one takes it');
+    // The app opens first, then the session before lets go of the artifact.
+    assert.ok(await until(() => ownerOf(id) === null, 10000), `no session has it until one takes it: ${ownerOf(id)}`);
     assert.ok(await shows(WAITING, 10000), 'the thread does not say what it waits for');
     assert.match(await text(WAITING), /Claude Desktop/);
     const says = words => page.evaluateAll('document.body.innerText').then(all => all.some(one => String(one).includes(words)));

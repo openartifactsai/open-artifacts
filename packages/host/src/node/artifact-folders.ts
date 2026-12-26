@@ -29,6 +29,7 @@ import { lstat, mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } 
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ARTIFACT_ID, isRefusal, keptHashHolds, steadily, type KeptFileHash } from '@openartifactsai/protocol';
+import { readAtOnce } from '@openartifactsai/protocol/workspace-files';
 import { httpError } from '../core/http.ts';
 import type { SiteLease } from './lease.ts';
 import { eachOf, type ObjectStore } from './object-store.ts';
@@ -245,6 +246,8 @@ const plainPath = (path: string): boolean => path.length > 0 && !/[\\\0]/.test(p
 
 /** A file's hash and size, both of the bytes that were read: it may be written meanwhile. */
 async function hashFile(file: string): Promise<{ sha256: string; size: number }> {
+  const whole = readAtOnce(file);
+  if (whole) return { sha256: sha256(whole), size: whole.byteLength };
   const hash = createHash('sha256');
   let size = 0;
   for await (const chunk of createReadStream(file)) {
@@ -540,7 +543,8 @@ export function keptFolders(options: KeptFoldersOptions): KeptFolders {
           let bytes: Uint8Array;
           const readAt = Date.now();
           try {
-            bytes = await readFile(join(rootOf(id), ...path.split('/')));
+            const file = join(rootOf(id), ...path.split('/'));
+            bytes = readAtOnce(file) ?? (await readFile(file));
           } catch (error) {
             if (!isMissing(error)) throw error;
             now.files.delete(path);

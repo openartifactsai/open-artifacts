@@ -6,7 +6,7 @@
  * `context` action a stub server answers.
  */
 
-import { TEST_HOME, tempDir, until } from './helpers.ts';
+import { TEST_HOME, tempDir, until, untilWatched } from './helpers.ts';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -459,7 +459,7 @@ test('origins: a URL entry on the web is remote; a server starting and stopping 
     // A type added (no server started): its address comes.
     const before = host.events.length;
     addType('latetype', { 'artifact-type.json': JSON.stringify({ name: 'latetype', description: 'Added later.', entry: { url: 'https://late.example.org/x/{id}' } }) });
-    await until(() => host.events.slice(before).some((e) => e.type === 'embed/origins' && (e as EmbedOriginsEvent).origins.includes('https://late.example.org')), 5000);
+    await untilWatched(process.env.OPEN_ARTIFACTS_USER_TYPES!, () => host.events.slice(before).some((e) => e.type === 'embed/origins' && (e as EmbedOriginsEvent).origins.includes('https://late.example.org')));
   } finally {
     host.close();
   }

@@ -10,7 +10,7 @@
 import { existsSync, type Dirent } from 'node:fs';
 import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
-import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
+import { readAtOnce, WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
 import { DocStore, docDirOf } from './docs/store.ts';
 import { drawingIds } from './docs/visuals.ts';
 import { ArtifactStore } from './store.ts';
@@ -31,6 +31,8 @@ export function blobIdOf(given: string | undefined): string | null {
   return match ? match[1]! : null;
 }
 
+const whole = async (file: string): Promise<Buffer> => readAtOnce(file) ?? readFile(file);
+
 /** Artifact-relative paths of the files that name `id`. */
 export async function referencesTo(root: string, id: string): Promise<string[]> {
   root = resolve(root);
@@ -40,7 +42,7 @@ export async function referencesTo(root: string, id: string): Promise<string[]> 
   const visit = async (file: string): Promise<void> => {
     const info = await stat(directory.resolve(file)).catch(() => null);
     if (!info?.isFile() || info.size > MAX_SEARCHED_BYTES) return;
-    const bytes = await readFile(directory.resolve(file)).catch(() => null);
+    const bytes = await whole(directory.resolve(file)).catch(() => null);
     if (bytes?.includes(needle)) users.push(relative(root, file).split(sep).join('/'));
   };
   const walk = async (dir: string): Promise<void> => {

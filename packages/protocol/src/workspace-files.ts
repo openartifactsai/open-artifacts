@@ -3,6 +3,22 @@ import { randomBytes } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { OpenArtifactsError } from './errors.ts';
+import { whenFree } from './steadily.ts';
+
+/** The largest file {@link readAtOnce} reads: a doc's or a sheet's, not a film. */
+const AT_ONCE_BYTES = 8 * 1024 * 1024;
+
+/**
+ * On Windows, the bytes of a file (not a large one) without giving up the thread; null elsewhere: read it as usual.
+ *
+ * For files that this same process also replaces without giving up the thread (docs, sheets). Windows does not replace
+ * a file that is open, and an ordinary read keeps it open from one turn of the event loop to the next: the write that
+ * meets it can wait as long as it likes, for its waiting is what holds the read up.
+ */
+export function readAtOnce(file: string): Buffer | null {
+  if (process.platform !== 'win32' || statSync(file).size > AT_ONCE_BYTES) return null;
+  return readFileSync(file);
+}
 
 function includesPath(root: string, target: string): boolean {
   const path = relative(root, target);
@@ -56,7 +72,7 @@ export class WorkspaceDirectory {
     const tmp = `${file}.${randomBytes(8).toString('hex')}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, { flag: 'wx', ...(mode === undefined ? {} : { mode }) });
     try {
-      renameSync(tmp, file);
+      whenFree(() => renameSync(tmp, file));
     } catch (error) {
       try { unlinkSync(tmp); } catch { /* Preserve the original error. */ }
       throw error;

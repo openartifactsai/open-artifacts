@@ -50,6 +50,7 @@ import {
   type HistoryRestoreResponse,
 } from '@openartifactsai/runtime/http-api';
 import { DB_DIR, DbStore } from '@openartifactsai/server-sdk/db';
+import { readAtOnce } from '@openartifactsai/protocol/workspace-files';
 import { HttpError, asInertFile, mimeOf, readJson, send, sendJson } from './http.ts';
 import { HISTORY_AGENT, HISTORY_SYSTEM, History, MAX_DIFF_BYTES, textOf, type HistoryOptions, type StoredVersion } from './history.ts';
 import { ArtifactStore, PROJECT_DIR, pagePathProblem, writeAtomic } from './store.ts';
@@ -98,7 +99,8 @@ export async function currentContents(root: string, documents: boolean, store = 
   const out = new Map<string, Buffer>();
   for (const path of Object.keys(await store.list())) {
     try {
-      out.set(path, await readFile(store.resolve(path)));
+      const file = store.resolve(path);
+      out.set(path, readAtOnce(file) ?? (await readFile(file)));
     } catch {
       // Gone meanwhile.
     }

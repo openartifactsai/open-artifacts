@@ -16,7 +16,7 @@ import { findChrome, launch, screenshots, useBrowserPool } from './lib/browser.m
 useBrowserPool();
 import { cli } from './lib/cli.mjs';
 import { png, until } from './lib/http.mjs';
-import { buttonNamed, checkCanvasPinch, chromeSkip, clickOn, pinchOver, startWait, textIn } from './lib/editor.mjs';
+import { CARET_SET, buttonNamed, checkCanvasPinch, chromeSkip, clickOn, focusTaken, pinchOver, startWait, textIn } from './lib/editor.mjs';
 import { browserOff, install, removeTmp, repoRoot, tmpDir, typePath } from './lib/target.mjs';
 import { assertCardPicture, assertClearStart, assertMarkInHeader, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
@@ -58,6 +58,7 @@ async function pointInEditor(page, element) {
 
 async function clickInEditor(page, element) {
   await page.click(...await pointInEditor(page, element));
+  await focusTaken(page);
 }
 
 function skip() {
@@ -1476,6 +1477,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
           doc.querySelector('.doc-text').focus();
           doc.getSelection().removeAllRanges();
           doc.getSelection().addRange(range);
+          doc.dispatchEvent(new Event('selectionchange'));
         })()`);
         await new Promise(resolve => setTimeout(resolve, 300));
         await page.press('ArrowRight');
@@ -1696,6 +1698,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (!a || !b) return null;
         ps[0].closest('[contenteditable]').focus();
         getSelection().setBaseAndExtent(a[0], a[1] + 2, b[0], b[1] + 3);
+        ${CARET_SET};
         return true;
       })()`)).includes(true), 'no selection');
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -1715,6 +1718,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (!text) return null;
         ins.closest('[contenteditable]').focus();
         getSelection().setBaseAndExtent(text, 3, text, 3);
+        ${CARET_SET};
         return true;
       })()`)).includes(true), 'no caret in the replacement');
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -1751,6 +1755,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (!a || !b) return null;
         ps[0].closest('[contenteditable]').focus();
         getSelection().setBaseAndExtent(a[0], a[1] + 2, b[0], b[1] + 3);
+        ${CARET_SET};
         return true;
       })()`);
       assert.ok(
@@ -1803,6 +1808,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (!text) return null;
         p.closest('[contenteditable]').focus();
         getSelection().setBaseAndExtent(text, 8, text, 8);
+        ${CARET_SET};
         return true;
       })()`);
       assert.ok(
@@ -1923,6 +1929,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         range.selectNodeContents(p);
         getSelection().removeAllRanges();
         getSelection().addRange(range);
+        ${CARET_SET};
         return true;
       })()`);
       assert.ok(
@@ -2015,6 +2022,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
       if (!text) return null;
       p.closest('[contenteditable]').focus();
       getSelection().setBaseAndExtent(text, ${from} ?? text.data.length, text, ${to} ?? text.data.length);
+      ${CARET_SET};
       return true;
     })()`;
     const kept = `[...document.querySelectorAll('[data-testid="kept-words"] [data-kept-text]')].map(box => box.textContent)`;
@@ -2088,6 +2096,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (at < 0) return null;
         ins.closest('[contenteditable]').focus();
         getSelection().setBaseAndExtent(text, at, text, at + ' and final'.length);
+        ${CARET_SET};
         return true;
       })()`)).includes(true), 'no selection on the other page');
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -2181,6 +2190,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (at < 0) return null;
         ins.closest('[contenteditable]').focus();
         getSelection().setBaseAndExtent(text, at + 4, text, at + 4);
+        ${CARET_SET};
         return true;
       })()`)).includes(true), 'no caret on the other page');
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -2904,6 +2914,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
       range.selectNodeContents(target);
       getSelection().removeAllRanges();
       getSelection().addRange(range);
+      ${CARET_SET};
       return new Promise(resolve => setTimeout(() => {
         const data = new DataTransfer();
         const event = new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true });
@@ -2935,6 +2946,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         range.collapse(false);
         getSelection().removeAllRanges();
         getSelection().addRange(range);
+        ${CARET_SET};
         return new Promise(resolve => setTimeout(() => {
           const data = new DataTransfer();
           data.setData('text/html', ${JSON.stringify(whole.html)});
@@ -2956,6 +2968,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (${collapse}) range.collapse(false);
         getSelection().removeAllRanges();
         getSelection().addRange(range);
+        ${CARET_SET};
         return true;
       })()`).then(all => all.includes(true));
       const send = (type, html, plain) => page.evaluateAll(`new Promise(resolve => setTimeout(() => {
@@ -3009,6 +3022,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         range.setEnd(end, end.childNodes.length);
         getSelection().removeAllRanges();
         getSelection().addRange(range);
+        ${CARET_SET};
         return true;
       })()`)).includes(true));
       const cut = await send('cut', '', '');
@@ -3075,6 +3089,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (!text) return null;
         p.closest('[contenteditable]').focus();
         getSelection().setBaseAndExtent(text, text.data.indexOf('firm'), text, text.data.indexOf('firm') + 4);
+        ${CARET_SET};
         return true;
       })()`)).includes(true), 'could not select firm');
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -3109,6 +3124,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (!p) return null;
         p.closest('[contenteditable]').focus();
         getSelection().setBaseAndExtent(p, 0, p, p.childNodes.length);
+        ${CARET_SET};
         return true;
       })()`)).includes(true), 'could not select the line');
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -3149,6 +3165,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
       range.setEnd(text, ${at} + ${length});
       getSelection().removeAllRanges();
       getSelection().addRange(range);
+      ${CARET_SET};
       return true;
     })()`);
     let page;
@@ -3184,6 +3201,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (!text) return null;
         p.closest('[contenteditable]').focus();
         getSelection().collapse(text, 'The budget'.length);
+        ${CARET_SET};
         return true;
       })()`)).includes(true), 'no caret after The budget');
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -3203,6 +3221,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
           range.setEnd(node, at + 4);
           getSelection().removeAllRanges();
           getSelection().addRange(range);
+          ${CARET_SET};
           return true;
         }
         return null;
@@ -3253,6 +3272,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
           range.setEnd(node, at + 4);
           getSelection().removeAllRanges();
           getSelection().addRange(range);
+          ${CARET_SET};
           return true;
         }
         return null;
@@ -3317,6 +3337,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (!text) return null;
         p.closest('[contenteditable]').focus();
         getSelection().collapse(text, 3);
+        ${CARET_SET};
         return true;
       })()`)).includes(true), 'no caret in The budget');
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -3359,6 +3380,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (!text) return null;
         p.closest('[contenteditable]').focus();
         getSelection().collapse(text, text.length);
+        ${CARET_SET};
         return true;
       })()`)).includes(true), 'no caret after The budget');
       // The system's file picker answers with one picture.
@@ -3416,6 +3438,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (!text) return null;
         p.closest('[contenteditable]').focus();
         getSelection().setBaseAndExtent(text, 4, text, 10);
+        ${CARET_SET};
         return true;
       })()`)).includes(true), 'could not select budget');
       // The selection toolbar's text style menu.
@@ -3899,6 +3922,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
         if (!p) return;
         p.closest('[contenteditable]').focus();
         getSelection().collapse(p.firstChild, p.firstChild.length);
+        ${CARET_SET};
         const data = new DataTransfer();
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="navy"/></svg>';
         data.items.add(new File([svg], 'shape.svg', { type: 'image/svg+xml' }));
@@ -3929,6 +3953,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
       if (!p) return null;
       p.closest('[contenteditable]').focus();
       getSelection().collapse(p.firstChild, p.firstChild.data.length);
+      ${CARET_SET};
       const data = new DataTransfer();
       for (const [name, type, base64] of ${JSON.stringify(files)}) data.items.add(new File([Uint8Array.from(atob(base64), c => c.charCodeAt(0))], name, { type }));
       p.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
@@ -3984,6 +4009,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
       const p = [...document.querySelectorAll('.doc-text p')].find(each => each.textContent === ${JSON.stringify(words)});
       p.closest('[contenteditable]').focus();
       getSelection().collapse(p.firstChild, p.firstChild.data.length);
+      ${CARET_SET};
       return true;
     })()`;
     const field = `document.querySelector('[role="dialog"] input[aria-label="Video link"]')`;
@@ -4721,8 +4747,13 @@ describe(`${TYPE} in Chrome: wide tables and folded sections (part ${PART} of 3)
     const pngs = () => (fs.existsSync(downloads) ? fs.readdirSync(downloads) : []).filter(file => file.endsWith('.png'));
     let page;
     const openByDots = async () => {
-      await page.hover(...await page.evaluate(placeOf(svg)));
-      assert.ok(await page.waitFor(`${dots}?.dataset.kind === 'widget'`, 5000), 'no dots beside the chart');
+      // The page may still make room, or draw the chart again, under a pointer that rests: like a hand, move until they show.
+      let moves = 0;
+      assert.ok(await until(async () => {
+        const [x, y] = await page.evaluate(placeOf(svg));
+        await page.hover(x + (moves++ % 2) * 8, y);
+        return page.waitFor(`${dots}?.dataset.kind === 'widget'`, 500);
+      }, 10000), 'no dots beside the chart');
       await page.click(...await page.evaluate(placeOf(dots)));
       assert.ok(await page.waitFor(`!!(${menu})`, 5000), 'the dots did not open the chart menu');
     };
@@ -5329,6 +5360,7 @@ describePart(2, `${TYPE} in Chrome: Ask Agent as a comment on an agent chip`, { 
         const editor = p.closest('[contenteditable]');
         editor.focus();
         getSelection().selectAllChildren(p);
+        ${CARET_SET};
         await new Promise(resolve => setTimeout(resolve, 250));
         const clipboardData = new DataTransfer();
         editor.dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }));
@@ -5668,6 +5700,7 @@ describePart(2, `${TYPE} in Chrome: unread comments, comments involving you, lin
         range.setEnd(node, ${caret} ? at : at + ${words.length});
         getSelection().removeAllRanges();
         getSelection().addRange(range);
+        ${CARET_SET};
         return true;
       }
       return null;
@@ -6055,6 +6088,7 @@ describePart(2, `${TYPE} in Chrome: the oldest version, copies of versions, a pa
         if (!p) return null;
         p.closest('[contenteditable]').focus();
         getSelection().collapse(p.firstChild, p.firstChild.data.length);
+        ${CARET_SET};
         const data = new DataTransfer();
         data.items.add(new File([Uint8Array.from(atob(${JSON.stringify(pasted)}), c => c.charCodeAt(0))], 'yellow.png', { type: 'image/png' }));
         p.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
@@ -7108,6 +7142,7 @@ describePart(3, `${TYPE} in Chrome: the cards over the page and the toolbar at i
         if (!p) return;
         p.closest('[contenteditable]').focus();
         getSelection().selectAllChildren(p);
+        ${CARET_SET};
       })()`);
       await clickInEditor(page, `document.querySelector('[data-testid="pagebar-format"]')`);
       assert.ok(await page.waitFor(`document.querySelector('${panel}')`));
@@ -7462,6 +7497,7 @@ describePart(3, `${TYPE} in Chrome: the cards over the page and the toolbar at i
           if (!p) return;
           p.closest('[contenteditable]').focus();
           getSelection().selectAllChildren(p);
+          ${CARET_SET};
         })()`);
         await clickInEditor(page, `document.querySelector('[data-selbar] button[aria-label="${tool}"]')`);
         const swatch = `document.querySelector('[data-kit=color-selector] [aria-label="${choice}"]')`;
@@ -7523,6 +7559,7 @@ describePart(3, `${TYPE} in Chrome: the cards over the page and the toolbar at i
           range.setEnd(node, at + ${JSON.stringify(words)}.length);
           getSelection().removeAllRanges();
           getSelection().addRange(range);
+          ${CARET_SET};
           return true;
         })()`)).includes(true);
       // The rows under a heading of the open menu, by their words.
@@ -7640,6 +7677,7 @@ describePart(3, `${TYPE} in Chrome: the cards over the page and the toolbar at i
           range.setEnd(node, at + ${JSON.stringify(words)}.length);
           getSelection().removeAllRanges();
           getSelection().addRange(range);
+          ${CARET_SET};
           return true;
         })()`)).includes(true);
       const pick = async (trigger, row) => {

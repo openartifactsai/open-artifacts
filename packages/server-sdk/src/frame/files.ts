@@ -11,7 +11,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, lstatSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, existsSync, type Stats } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
-import { keptHashHolds, type KeptFileHash } from '@openartifactsai/protocol';
+import { keptHashHolds, whenFree, type KeptFileHash } from '@openartifactsai/protocol';
 import type { FileEntry, PublishResult, BlobInfo, BlobList } from './page-values.ts';
 
 export type { FileEntry, PublishResult, BlobInfo, BlobList } from './page-values.ts';
@@ -211,7 +211,7 @@ function writeAtomic(file: string, data: Buffer | string): void {
   const tmp = join(dirname(file), `.${basename(file)}.${randomBytes(8).toString('hex')}.tmp`);
   // `wx`: a temporary name someone made first (a link planted there) is never written through.
   writeFileSync(tmp, data, { flag: 'wx' });
-  renameSync(tmp, file);
+  whenFree(() => renameSync(tmp, file));
 }
 
 /** Options of {@link FileStore}. */

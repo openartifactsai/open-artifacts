@@ -5,7 +5,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { cli } from './lib/cli.mjs';
-import { clickOn } from './lib/editor.mjs';
+import { boardShown, clickOn } from './lib/editor.mjs';
 import { png, until } from './lib/http.mjs';
 import { browserOff, fixtures, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
 
@@ -54,7 +54,7 @@ describe('whiteboard editing across pages and layers', { skip: skipFor('whiteboa
       await page?.close();
       await run.run(['stop', folder]);
     });
-    page = await browser.load(entry.href, { ready: query(ready) });
+    page = await browser.load(entry.href, { ready: boardShown(query(ready)) });
     return { page, get, item: id => get('elements/' + id), folder, entry };
   }
 
@@ -502,7 +502,7 @@ parent.postMessage({ boardEmbed: 'port', want: true }, '*', [link.port2]);
     await clickOn(p, toastAction('\u64a4\u9500'));
     assert.ok(await until(() => item('idea').text === before.text));
     await p.press('Escape');
-    assert.ok(await p.reload({ ready: `document.documentElement.lang === "zh-Hans" && ${query('#wb-idea')}`, ms: 20000 }));
+    assert.ok(await p.reload({ ready: boardShown(`document.documentElement.lang === "zh-Hans" && ${query('#wb-idea')}`), ms: 20000 }));
     assert.equal(get('board/meta').title, 'Design review');
     assert.deepEqual(item('idea'), before);
     assert.deepEqual(item('choices'), grid);
@@ -629,7 +629,7 @@ parent.postMessage({ boardEmbed: 'port', want: true }, '*', [link.port2]);
     assert.ok(await until(() => item('arc').bow === 0));
     await p.press('z', { ...primary, shift: true });
     assert.ok(await until(() => item('arc').bow === -0.4));
-    assert.ok(await p.reload({ ready: `${label}`, ms: 5000 }));
+    assert.ok(await p.reload({ ready: boardShown(label), ms: 5000 }));
     assert.equal(item('arc').bowAt, 0.35);
     assert.equal(item('arc').bow, -0.4);
   });

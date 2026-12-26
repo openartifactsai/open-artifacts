@@ -36,6 +36,7 @@ import {
   readAnnotationInput,
   readCommentPlace,
   readStoredAnnotation,
+  whenFree,
   type AgentAnnotation,
   type CommentAnnotation,
   type WakeThread,
@@ -256,7 +257,7 @@ export class CommentStore {
       return this.write(fn);
     } finally {
       closeSync(fd);
-      rmSync(lock, { force: true });
+      whenFree(() => rmSync(lock, { force: true }));
     }
   }
 
@@ -268,7 +269,7 @@ export class CommentStore {
       const tmp = join(this.root, `.${COMMENTS_FILE}.${randomBytes(4).toString('hex')}.tmp`);
       writeFileSync(tmp, `${JSON.stringify({ version: 1, next: doc.next, threads: doc.threads }, null, 2)}\n`, { flag: 'wx' });
       try {
-        renameSync(tmp, this.file);
+        whenFree(() => renameSync(tmp, this.file));
       } catch (error) {
         rmSync(tmp, { force: true });
         throw error;
@@ -635,7 +636,7 @@ function writeReplacing(file: string, bytes: Uint8Array): void {
   const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
   writeFileSync(tmp, bytes, { flag: 'wx' });
   try {
-    renameSync(tmp, file);
+    whenFree(() => renameSync(tmp, file));
   } catch (error) {
     rmSync(tmp, { force: true });
     throw error;

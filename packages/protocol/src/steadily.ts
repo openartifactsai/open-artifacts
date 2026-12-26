@@ -26,3 +26,18 @@ export async function steadily<T>(look: () => T | Promise<T>): Promise<T> {
   }
   return look();
 }
+
+/**
+ * Does `act` (one read, one write, one removal), again a few times on Windows while another program holds the file, at
+ * most a third of a second in all: for files written without giving up the thread. Elsewhere a refusal is an answer.
+ */
+export function whenFree<T>(act: () => T): T {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return act();
+    } catch (error) {
+      if (attempt >= 6 || globalThis.process?.platform !== 'win32' || !isRefusal(error)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15 * (attempt + 1));
+    }
+  }
+}

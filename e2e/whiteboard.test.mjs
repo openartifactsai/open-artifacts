@@ -6,7 +6,7 @@ import { inflateSync } from 'node:zlib';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { cli, run as runCli } from './lib/cli.mjs';
-import { checkCanvasPinch, checkFoldCard, clickInside, clickOn, pinchOver, safariPinch } from './lib/editor.mjs';
+import { OUTSIDE_WRITE_MS, agentIs, agentListens, boardShown, clickStill, stillAt, checkCanvasPinch, checkFoldCard, clickInside, clickOn, pinchOver, safariPinch } from './lib/editor.mjs';
 import { clickInFrame, inFrameLayer } from './lib/host-page.mjs';
 import { png, until } from './lib/http.mjs';
 import { browserOff, fixtures, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
@@ -30,7 +30,7 @@ const pictureId = '0123456789abcdef0123456789abcdef';
 const videoId = 'fedcba9876543210fedcba9876543210';
 const bytes = png([34, 204, 117]);
 const cell = '[data-wb-row="r2"][data-wb-col="c2"]';
-const ready = 'document.querySelector(\'[aria-label="Board tools"]\')';
+const ready = boardShown('document.querySelector(\'[aria-label="Board tools"]\')');
 const webCardHref = 'https://example.org/diagram';
 const localArtifactHref = 'open-artifacts://artifact/art_0123456789';
 
@@ -329,14 +329,14 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await write(note('followA', 20000, -20000));
       await new Promise((resolve) => setTimeout(resolve, 1200));
       await write(note('followB', 20400, -20000));
-      assert.ok(await p.waitFor(banner, 10000), 'the banner shows while following');
+      assert.ok(await p.waitFor(banner, OUTSIDE_WRITE_MS), 'the banner shows while following');
       assert.ok(await p.waitFor(inView('followB'), 10000), 'the camera brings the new note into view');
       // Another outside write keeps the agent busy, so the next note lands in this run.
       await write({ op: 'update', path: 'elements/followB', data: { text: 'followB again' } });
       await p.press('Escape');
       assert.ok(await p.waitFor(`!${banner}`), 'Escape stops following');
       await write(note('followC', -40000, -20000));
-      assert.ok(await p.waitFor(pill, 10000), 'new work out of view is counted');
+      assert.ok(await p.waitFor(pill, OUTSIDE_WRITE_MS), 'new work out of view is counted');
       assert.equal(await p.evaluate(`${pill}.dataset.heading`), 'w');
       assert.match(await p.evaluate(`${pill}.textContent`), /1 new/);
       assert.equal(await p.evaluate(inView('followC')), false, 'the view stays put after stopping');
@@ -352,7 +352,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await p.waitFor(`document.querySelector('${cell}')`));
       assert.equal(await p.evaluate("document.querySelector('#wb-card a').href"), webCardHref);
       assert.ok(await p.waitFor("document.querySelector('#wb-picture img')?.naturalWidth === 2"));
-      const point = await p.evaluate(`(() => { const r = document.querySelector('${cell}').getBoundingClientRect(); return [r.x + r.width/2, r.y + r.height/2]; })()`);
+      const point = await stillAt(p, `(() => { const r = document.querySelector('${cell}').getBoundingClientRect(); return [r.x + r.width/2, r.y + r.height/2]; })()`);
       await p.clickTimes(...point, 2);
       assert.ok(await p.waitFor(`document.querySelector('${cell} [contenteditable=true]')`, 3000), 'editor opens inside the clicked cell');
       await p.type('Edited');
@@ -360,7 +360,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const saved = () => JSON.parse(fs.readFileSync(path.join(root, 'db/elements/table1.json'))).rows.r2;
       assert.ok(await until(() => saved().c2.includes('Edited')));
       assert.equal(saved().c1, 'A');
-      assert.ok(await p.reload({ ready: `document.querySelector('${cell}')?.innerText.includes('Edited')` }));
+      assert.ok(await p.reload({ ready: boardShown(`document.querySelector('${cell}')?.innerText.includes('Edited')`) }));
       assert.deepEqual(p.problems, []);
     } finally { await p.close(); }
   });
@@ -401,7 +401,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.equal(top, 'overlay', 'a shape in front of the video still receives the press');
       const play = '#wb-video [data-video-play]';
       assert.ok(await p.waitFor(`document.querySelector('${play}')`));
-      const point = await p.evaluate(`(() => {const r = document.querySelector('${play}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];})()`);
+      const point = await stillAt(p, `(() => {const r = document.querySelector('${play}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];})()`);
       await p.click(...point);
       assert.ok(await p.waitFor("document.querySelector('#wb-video video')?.currentTime > 0.65"));
       await p.click(...point);
@@ -456,7 +456,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await clickOn(p, animate, 'Animate lines');
       assert.ok(await p.waitFor(`${animation('a1')} === 'none' && ${animation('back')} === 'none'`), 'Animate lines off stills the lines');
       assert.equal(saved().flow, true, 'the board keeps its flowing arrow');
-      assert.ok(await p.reload({ ready: `${line('a1')} && ${animation('a1')} === 'none'` }), 'the line still flows after a reload, held still by the viewer\'s choice');
+      assert.ok(await p.reload({ ready: boardShown(`${line('a1')} && ${animation('a1')} === 'none'`) }), 'the line still flows after a reload, held still by the viewer\'s choice');
       await clickOn(p, `document.querySelector('button[aria-label^="Zoom"]')`, 'the zoom menu');
       assert.ok(await p.waitFor(animate));
       await clickOn(p, animate, 'Animate lines');
@@ -1337,7 +1337,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       // The cards rise in: wait until the middle of the second one is the card itself, then press there.
       const middle = `(() => { const box = ${cards}[1].getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; })()`;
       assert.ok(await p.waitFor(`${cards}[1].contains(document.elementFromPoint(...${middle}))`, 5000), 'Timeline is not up yet');
-      await p.click(...await p.evaluate(middle));
+      await clickStill(p, middle);
       const { code } = await waiter.exited;
       assert.equal(code, 0, waiter.stdout());
       assert.match(waiter.stdout(), /Make a timeline on this board\./);
@@ -1682,7 +1682,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     try {
       assert.ok(await p.waitFor(`document.querySelector('#wb-box')`, 10000));
       // Right-clicked while nothing is selected: the shape is selected, its bar comes up and the menu opens at once.
-      const at = await p.evaluate(`(() => { const r = document.querySelector('#wb-box').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const at = await stillAt(p, `(() => { const r = document.querySelector('#wb-box').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       await p.rightClick(...at);
       assert.ok(await p.waitFor(`${bar} && document.querySelector('[role="menu"]')`, 4000), 'the right-click did not open the menu with the bar');
       assert.equal(await p.evaluate(`${bar}.querySelector('[data-fold-more]') === null`), true, 'a screen with only a mouse has no More actions on the bar');
@@ -1802,7 +1802,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.equal(await p.evaluate(`${at(cellAt('r1', 'c2'))}.hasAttribute('data-wb-tint')`), false, 'the header row is not shaded');
 
       fs.writeFileSync(file, JSON.stringify({ ...table, fills: { r2: { c1: 'pink' } } }));
-      assert.ok(await p.waitFor(`${at(cellAt('r2', 'c1'))}?.dataset.wbTint`, 5000), 'a fill the agent writes shows at once');
+      assert.ok(await p.waitFor(`${at(cellAt('r2', 'c1'))}?.dataset.wbTint`, OUTSIDE_WRITE_MS), 'a fill the agent writes shows');
 
       await p.rightClick(...await p.evaluate(center(cellAt('r3', 'c2'))));
       const menuItem = label => `[...document.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].find(e => e.textContent.trim() === '${label}')`;
@@ -1844,7 +1844,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     try {
       assert.ok(await p.waitFor(at('.wb-elements [data-wb-id="n"]'), 10000));
       assert.equal(await p.evaluate(`getComputedStyle(${at('.wb-elements [data-wb-id="n"] .wb-note')} ?? ${at('.wb-elements [data-wb-id="n"]')}).getPropertyValue('--wb-note-fill').trim()`), '#f6b293', 'a peach note draws the palette orange');
-      await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="n"]')));
+      await clickStill(p, center('.wb-elements [data-wb-id="n"]'));
       assert.ok(await p.waitFor(at(fillButton), 5000));
       await p.evaluate(`${at(fillButton)}.click()`);
       assert.ok(await p.waitFor(`document.querySelectorAll('[role=group][aria-label="Fill color"] button[data-swatch]').length === 9`, 3000));
@@ -1856,7 +1856,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await until(() => saved('n').color === '#f49090'), 'Red is stored as its hex');
 
       await p.press('Escape');
-      await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="s"]')));
+      await clickStill(p, center('.wb-elements [data-wb-id="s"]'));
       assert.ok(await p.waitFor(`${at(fillButton)} && !${at('[role=group][aria-label="Fill color"]')}`, 5000));
       await p.evaluate(`${at(fillButton)}.click()`);
       assert.ok(await p.waitFor(at('[role=group][aria-label="Fill color"]'), 3000));
@@ -1867,7 +1867,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await until(() => saved('s').color === '#77ddc7'));
 
       await p.press('Escape');
-      await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="t"] [data-wb-row="r2"][data-wb-col="c2"]')));
+      await clickStill(p, center('.wb-elements [data-wb-id="t"] [data-wb-row="r2"][data-wb-col="c2"]'));
       const headerButton = '[data-wb-bar="selection"] button[aria-label="Header fill"]';
       assert.ok(await p.waitFor(at(headerButton), 5000));
       await p.evaluate(`${at(headerButton)}.click()`);
@@ -1986,7 +1986,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.equal(await p.evaluate(words('tx')), 'rgb(165, 69, 24)', 'terracotta small text deepens on the paper');
       assert.equal(await p.evaluate(`getComputedStyle(${at('.wb-elements [data-wb-id="nb"]')}).getPropertyValue('--wb-paper-text').trim().toLowerCase()`), '#8f3400', 'a note ink is fitted to the note');
 
-      await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="tx"]')));
+      await clickStill(p, center('.wb-elements [data-wb-id="tx"]'));
       assert.ok(await p.waitFor(at(colorButton), 5000));
       await p.evaluate(`${at(colorButton)}.click()`);
       assert.ok(await p.waitFor(at('[role=group][aria-label="Text color"]'), 3000));
@@ -1999,7 +1999,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await p.waitFor(`${words('tx')} === 'rgb(164, 37, 40)'`, 3000), 'the red tone draws in its deep shade on light paper');
 
       await p.press('Escape');
-      await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="tn"]')));
+      await clickStill(p, center('.wb-elements [data-wb-id="tn"]'));
       assert.ok(await p.waitFor(at(colorButton), 5000));
       await p.evaluate(`${at(colorButton)}.click()`);
       assert.ok(await p.waitFor(at('[role=group][aria-label="Text color"]'), 3000));
@@ -2029,7 +2029,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const p = await browser.load(boardUrl, { ready });
     try {
       assert.ok(await p.waitFor(at('.wb-elements [data-wb-id="pic"] img'), 10000));
-      await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="pic"]')));
+      await clickStill(p, center('.wb-elements [data-wb-id="pic"]'));
       const replace = '[data-wb-bar="selection"] [data-wb-replace]';
       assert.ok(await p.waitFor(`${at(replace)}?.getAttribute('aria-label') === 'Replace image'`, 5000), 'the bar offers Replace image');
       // The picker's input is made on the click: keep it, then hand it the file.
@@ -2041,7 +2041,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         };
         return true;
       })()`);
-      await p.click(...await p.evaluate(center(replace)));
+      await clickStill(p, center(replace));
       assert.ok(await p.waitFor(`window.__picker?.accept === 'image/*'`, 5000), 'a picture picker opens');
       const { result } = await p.cdp('Runtime.evaluate', { expression: 'window.__picker' });
       await p.cdp('DOM.setFileInputFiles', { files: [wide], objectId: result.objectId });
@@ -2081,16 +2081,16 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const p = await browser.load(boardUrl, { ready });
     try {
       assert.ok(await p.waitFor(at('.wb-elements [data-wb-id="pic"] img')));
-      await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="pic"]')));
+      await clickStill(p, center('.wb-elements [data-wb-id="pic"]'));
       assert.ok(await p.waitFor(at('button[aria-label="Alt text"]'), 3000), 'a picture offers Alt text');
-      await p.click(...await p.evaluate(center('button[aria-label="Alt text"]')));
+      await clickStill(p, center('button[aria-label="Alt text"]'));
       assert.ok(await p.waitFor(`document.activeElement?.matches('${hint}')`, 3000), 'the field takes focus');
       await p.type('A blue square');
       await p.press('Enter');
       assert.ok(await until(() => saved('pic').alt === 'A blue square'), 'the alt text is saved');
       assert.ok(await p.waitFor(`${at('.wb-elements [data-wb-id="pic"] .wb-alt')}?.textContent === 'A blue square'`, 3000));
 
-      await p.click(...await p.evaluate(center('button[aria-label="Alt text"]')));
+      await clickStill(p, center('button[aria-label="Alt text"]'));
       assert.ok(await p.waitFor(`document.activeElement?.matches('${hint}') && document.activeElement.selectionEnd - document.activeElement.selectionStart === 13`, 3000), 'the alt text opens selected');
       await p.type('Something else');
       await p.press('Escape');
@@ -2098,9 +2098,9 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.equal(saved('pic').alt, 'A blue square', 'Escape keeps the alt text as it was');
 
       await p.press('Escape');
-      await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="drawing"]')));
+      await clickStill(p, center('.wb-elements [data-wb-id="drawing"]'));
       assert.ok(await p.waitFor(at('button[aria-label="Style: Draft"]'), 3000), 'a drawing of the agent\'s offers Style');
-      await p.click(...await p.evaluate(center('button[aria-label="Style: Draft"]')));
+      await clickStill(p, center('button[aria-label="Style: Draft"]'));
       assert.ok(await p.waitFor(`document.querySelectorAll('[data-wb-style]').length === 7`, 3000), 'seven styles');
       assert.equal(await p.evaluate(`${at('[data-wb-style="draft"]')}.getAttribute('aria-pressed')`), 'true');
       await p.evaluate(`${at('[data-wb-pin="marker"]')}.click(); 1`);
@@ -2140,7 +2140,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await p.waitFor(`${at('.wb-elements [data-wb-id="s1"] img')}?.getAttribute('src')?.startsWith('data:image/svg+xml')`, 3000), 'and the screen as a drawing');
       assert.match(await p.evaluate(`${at('.wb-elements [data-wb-id="s2"] .wb-sketch-not-drawn')}?.textContent ?? ''`), /Couldn’t draw this screen sketch/, 'a sketch without a width says why it is grey');
 
-      await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="s1"]')));
+      await clickStill(p, center('.wb-elements [data-wb-id="s1"]'));
       assert.ok(await p.waitFor(at('button[aria-label="Alt text"]'), 3000), 'a sketch offers Alt text');
       assert.equal(await p.evaluate(`!!${at('button[aria-label="Crop"]')}`), false, 'but no Crop');
       assert.equal(await p.evaluate(`!!${at('button[aria-label^="Style"]')}`), false, 'and no Style');
@@ -2170,7 +2170,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const p = await browser.load(boardUrl, { ready });
     try {
       assert.ok(await p.waitFor(at('.wb-elements [data-wb-id="s1"] img'), 5000));
-      await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="s1"]')));
+      await clickStill(p, center('.wb-elements [data-wb-id="s1"]'));
       assert.ok(await p.waitFor(at('[data-wb-layers]'), 3000), 'a screen sketch has a Layers button');
       await p.press('Enter');
       assert.ok(await p.waitFor(said('Welcome back'), 3000), 'Enter picks the first part');
@@ -2210,9 +2210,9 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const { url: boardUrl } = await run.json(['open', board, '--type', 'whiteboard', '--json']);
     const p = await browser.load(boardUrl, { ready });
     const openPage = async id => {
-      if (!await p.evaluate(`!!${at('[data-wb-pages-list]')}`)) await p.click(...await p.evaluate(center('[data-wb-pages-button]')));
+      if (!await p.evaluate(`!!${at('[data-wb-pages-list]')}`)) await clickStill(p, center('[data-wb-pages-button]'));
       assert.ok(await p.waitFor(at(`[data-wb-page-row="${id}"] [data-wb-page-name]`), 3000));
-      await p.click(...await p.evaluate(center(`[data-wb-page-row="${id}"] [data-wb-page-name]`)));
+      await clickStill(p, center(`[data-wb-page-row="${id}"] [data-wb-page-name]`));
     };
     try {
       assert.ok(await p.waitFor(shown('a')));
@@ -2233,7 +2233,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const beforeReload = await p.evaluate('performance.timeOrigin');
       await p.cdp('Page.reload', {});
       assert.ok(await p.waitFor(`performance.timeOrigin !== ${beforeReload} && ${label} === '2 pages, Two' && ${shown('b')}`, 8000), 'a reload restores the page that owns the saved view');
-      await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="b"]')));
+      await clickStill(p, center('.wb-elements [data-wb-id="b"]'));
       await p.press('Backspace');
       assert.ok(await until(() => stored('b') === undefined), 'the delete is saved');
 
@@ -2247,9 +2247,9 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await until(() => stored('b')?.page === 'p2'), 'the second undo brings it back on its page');
       assert.ok(await p.waitFor(shown('b'), 3000));
 
-      await p.click(...await p.evaluate(center('[data-wb-pages-button]')));
+      await clickStill(p, center('[data-wb-pages-button]'));
       assert.ok(await p.waitFor(at('[data-wb-page-add]'), 3000));
-      await p.click(...await p.evaluate(center('[data-wb-page-add]')));
+      await clickStill(p, center('[data-wb-page-add]'));
       assert.ok(await p.waitFor(`document.activeElement?.matches('[data-wb-page-rename]') && document.activeElement.value === 'Page 3'`, 3000), 'a new page opens to be named');
       await p.type('Three');
       await p.press('Enter');
@@ -2261,11 +2261,11 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         { op: 'update', path: 'board/pages', data: { pages: { p9: { name: 'Risks', at: 9 } } } },
         { op: 'set', path: 'elements/r', data: { page: 'p9', type: 'shape', kind: 'rect', x: 0, y: 0, w: 160, h: 100, color: 'pink', text: 'risk', by: 'agent' } },
       ])]);
-      assert.ok(await p.waitFor(`${label} === '4 pages, Three, changes elsewhere'`, 5000), 'the new page joins the list, marked as changed');
+      assert.ok(await p.waitFor(`${label} === '4 pages, Three, changes elsewhere'`, OUTSIDE_WRITE_MS), 'the new page joins the list, marked as changed');
       assert.equal(Object.keys(pages()).length, 4, 'and the update keeps the other pages');
       assert.equal(await p.evaluate(shown('r')), false, 'its element stays on its page');
       await openPage('p9');
-      assert.ok(await p.waitFor(`${shown('r')} && ${label} === '4 pages, Risks'`, 3000));
+      assert.ok(await p.waitFor(`${shown('r')} && ${label} === '4 pages, Risks'`, OUTSIDE_WRITE_MS), 'its page shows what the agent put there');
       assert.deepEqual(p.problems, []);
     } finally { await p.close(); await run.run(['stop', board]); }
   });
@@ -2315,11 +2315,11 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await p.hover(link[0], link[1] + 80);
       await p.hover(...link);
       assert.ok(await p.waitFor("document.querySelector('.wb-looks [data-pressed]')?.textContent === 'Link'", 3000), '"Show as" shows by the link, at Link');
-      await p.click(...await p.evaluate(centre('.wb-looks button:nth-child(2)')));
+      await clickStill(p, centre('.wb-looks button:nth-child(2)'));
       assert.ok(await until(() => stored('words').text === 'See [@Two](#page-p2)'), 'the link is saved as a mention');
       assert.ok(await p.waitFor("document.querySelector('[data-wb-id=words] a[data-wb-mention]')?.textContent === 'Two'", 3000), 'and drawn as one');
 
-      await p.click(...await p.evaluate(centre('[data-wb-id=note]')));
+      await clickStill(p, centre('[data-wb-id=note]'));
       await p.press('Enter');
       assert.ok(await p.waitFor("document.activeElement?.matches('.wb-edit-rich')", 3000), 'the note is being edited');
       await p.press('End', { commands: ['moveToEndOfDocument'] });
@@ -2337,19 +2337,19 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const note = await p.evaluate("(() => { const r = document.querySelector('[data-wb-id=note]').getBoundingClientRect(); return [r.x + r.width / 2, r.bottom - 12]; })()");
       await p.rightClick(...note);
       assert.ok(await p.waitFor(row('Move'), 3000), 'the item menu offers Move');
-      await p.click(...await p.evaluate(rowCentre('Move')));
+      await clickStill(p, rowCentre('Move'));
       assert.ok(await p.waitFor(row('To “Two”'), 3000), 'Move lists the other pages');
-      await p.click(...await p.evaluate(rowCentre('To “Two”')));
+      await clickStill(p, rowCentre('To “Two”'));
       assert.ok(await until(() => stored('note').page === 'p2'), 'the note moves to Two');
       assert.ok(await p.waitFor(live('Moved 1 item to “Two”.'), 3000));
       assert.ok(await p.waitFor("document.querySelector('[data-wb-pages-button]')?.getAttribute('aria-label') === '3 pages, Two' && document.querySelector('[data-wb-id=note]')", 3000), 'Two opens with the note on it');
-      if (!await p.evaluate("Boolean(document.querySelector('[data-wb-page-row=p1] [data-wb-page-name]'))")) await p.click(...await p.evaluate(centre('[data-wb-pages-button]')));
+      if (!await p.evaluate("Boolean(document.querySelector('[data-wb-page-row=p1] [data-wb-page-name]'))")) await clickStill(p, centre('[data-wb-pages-button]'));
       assert.ok(await p.waitFor("document.querySelector('[data-wb-page-row=p1] [data-wb-page-name]')", 3000), 'the page list shows');
-      await p.click(...await p.evaluate(centre('[data-wb-page-row=p1] [data-wb-page-name]')));
+      await clickStill(p, centre('[data-wb-page-row=p1] [data-wb-page-name]'));
       assert.ok(await p.waitFor("document.querySelector('[data-wb-id=card] a[data-wb-page]')", 3000), 'back on One');
       if (await p.evaluate("Boolean(document.querySelector('[role=dialog] [data-wb-page-row]'))")) await p.press('Escape');
 
-      await p.click(...await p.evaluate(centre('[data-wb-id=card] a[data-wb-page]')));
+      await clickStill(p, centre('[data-wb-id=card] a[data-wb-page]'));
       assert.ok(await p.waitFor("document.querySelector('[data-wb-pages-button]')?.getAttribute('aria-label') === '3 pages, Ideas'", 3000), 'the card opens its page');
       assert.deepEqual(p.problems, []);
     } finally { await p.close(); await run.run(['stop', board]); }
@@ -2366,7 +2366,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const p = await browser.load(boardUrl, { ready });
     try {
       assert.ok(await p.waitFor(`document.querySelector('${hint} .wb-text-hint')?.textContent === 'First idea'`, 5000), 'the hint shows');
-      const at = await p.evaluate(`(() => { const r = document.querySelector('${hint}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const at = await stillAt(p, `(() => { const r = document.querySelector('${hint}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       await p.click(...at);
       assert.ok(await p.waitFor(`document.activeElement?.isContentEditable && document.querySelector('${hint}')?.contains(document.activeElement)`, 3000), 'one click starts typing');
       await p.type('Launch plan');
@@ -2394,7 +2394,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await p.hover(...link);
       assert.ok(await p.waitFor(`document.querySelector('${linkCard}')?.innerText.includes('example.org')`, 3000), 'the card shows the domain');
       await p.hover(...await p.evaluate(centre(`${linkCard} button[aria-label="Copy link"]`)));
-      await p.click(...await p.evaluate(centre(`${linkCard} button[aria-label="Copy link"]`)));
+      await clickStill(p, centre(`${linkCard} button[aria-label="Copy link"]`));
       assert.ok(await p.waitFor(`document.querySelector('${linkCard} button[aria-label="Link copied"]')`, 2000), 'the button says the link was copied');
       assert.equal(await p.evaluate('navigator.clipboard.readText()'), 'https://example.org/docs/guide');
 
@@ -2429,16 +2429,16 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const p = await browser.load(boardUrl, { ready });
     try {
       assert.ok(await p.waitFor("document.querySelector('[data-wb-id=label]') && document.querySelector('[data-wb-id=step]')", 5000));
-      await p.click(...await p.evaluate(centre('[data-wb-id=label]')));
+      await clickStill(p, centre('[data-wb-id=label]'));
       assert.ok(await p.waitFor("document.querySelector('.wb-sel-frame')", 3000));
       await p.press('Escape');
       await p.hover(...await p.evaluate(centre('[data-wb-id=label]')));
       assert.equal(await p.evaluate("document.querySelectorAll('.wb-side-dot').length"), 0, 'a text has no side dots');
-      await p.click(...await p.evaluate(centre('[data-wb-id=step]')));
+      await clickStill(p, centre('[data-wb-id=step]'));
       const dot = '.wb-sel .wb-side-dot[data-side=right]';
       assert.ok(await p.waitFor(`document.querySelector('${dot}')`, 3000), 'a selected shape has side dots');
       assert.equal(await p.evaluate(`document.querySelector('${dot}').title`), 'Click to add a shape\nDrag to connect');
-      await p.click(...await p.evaluate(centre(dot)));
+      await clickStill(p, centre(dot));
       assert.ok(await until(() => saved().length === 3), 'one item is added');
       const added = saved().find(el => !(el.id in items));
       assert.equal(added.type, 'shape');
@@ -2466,7 +2466,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const spot = await p.evaluate("(() => { const r = document.querySelector('[data-wb-id=only]').getBoundingClientRect(); return [Math.round(r.right + 200), Math.round(r.bottom + 120)]; })()");
       await p.rightClick(...spot);
       assert.ok(await p.waitFor(menuItem('Select all'), 3000), 'the board menu opens');
-      const row = await p.evaluate(`(() => { const r = ${menuItem('Select all')}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const row = await stillAt(p, `(() => { const r = ${menuItem('Select all')}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       await p.clickTimes(...row, 2);
       assert.ok(await p.waitFor("!document.querySelector('[role=menu]')", 3000), 'the first click runs the row and closes the menu');
       await new Promise(resolve => setTimeout(resolve, 600));
@@ -2474,7 +2474,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
 
       await p.evaluate("document.querySelector('[data-wb-timer] button').click()");
       assert.ok(await p.waitFor("document.querySelector('input[aria-label=Minutes]')", 3000));
-      await p.click(...await p.evaluate(centre('input[aria-label=Minutes]')));
+      await clickStill(p, centre('input[aria-label=Minutes]'));
       await p.type('7');
       await p.click(...spot);
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -2886,7 +2886,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       type, x, y, pointerType: 'pen', button: type === 'mouseMoved' ? 'none' : 'left',
       buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, force: 0.5, ...extra,
     });
-    const centre = (p, selector) => p.evaluate(`(() => {const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];})()`);
+    const centre = (p, selector) => stillAt(p, `(() => {const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];})()`);
     const box = (p, id) => p.evaluate(`(() => {const r = document.querySelector('[data-wb-id="${id}"]').getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height};})()`);
 
     it('stores the widths of a stroke drawn with pressure', async () => {
@@ -3023,7 +3023,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     it('pans the board with a right-button drag, keeping the selection and opening no menu; a right-click still opens the menu', async () => {
       const p = await fresh();
       const camera = () => p.evaluate('window.__openArtifactsWhiteboard.state().camera');
-      const centre = id => p.evaluate(`(() => { const r = ${byId(id)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const centre = id => stillAt(p, `(() => { const r = ${byId(id)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       try {
         await selectOnly(p, 'cut');
         const start = await camera();
@@ -3379,7 +3379,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const p = await browser.load(entry, { ready });
       try {
         assert.ok(await p.waitFor(`${byId('first')} && ${byId('second')}`, 10000));
-        const centre = await p.evaluate(`(() => { const r = ${byId('first')}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+        const centre = await stillAt(p, `(() => { const r = ${byId('first')}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         await p.click(...centre);
         assert.ok(await p.waitFor(`JSON.stringify(window.__openArtifactsWhiteboard.state().selection) === '["first"]'`, 5000), 'the click selects the shape');
         await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'x', code: 'KeyX', windowsVirtualKeyCode: 88, text: 'x' });
@@ -3394,7 +3394,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await p.waitFor(said('Locked: unlock first'), 3000), 'Enter on a locked shape says it is locked');
         assert.equal(await p.evaluate(`document.activeElement?.isContentEditable === true`), false, 'a locked shape does not open');
 
-        const spot = await p.evaluate(`(() => { const r = document.querySelector('[data-testid="board-surface"]').getBoundingClientRect(); return [r.x + r.width * 0.5, r.y + r.height * 0.8]; })()`);
+        const spot = await stillAt(p, `(() => { const r = document.querySelector('[data-testid="board-surface"]').getBoundingClientRect(); return [r.x + r.width * 0.5, r.y + r.height * 0.8]; })()`);
         await p.rightClick(...spot);
         const row = `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.includes('Snap to grid') && !item.textContent.includes('everyone'))`;
         assert.ok(await p.waitFor(row, 5000), 'the board menu of a board nobody else has says Snap to grid');
@@ -3413,7 +3413,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     it('types nothing in after another key, selects what an undone delete brings back, snaps a dragged note to the grid, sizes a dragged text and scrolls at the edge', async () => {
       const p = await browser.load(entry, { ready });
       const selection = `JSON.stringify(window.__openArtifactsWhiteboard.state().selection)`;
-      const centreOf = id => p.evaluate(`(() => { const r = ${byId(id)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const centreOf = id => stillAt(p, `(() => { const r = ${byId(id)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       const surface = () => p.evaluate(`(() => { const r = document.querySelector('[data-testid="board-surface"]').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
       try {
         assert.ok(await p.waitFor(`${byId('second')} && document.querySelector('.wb-grid')?.hasAttribute('data-snaps') === true`, 10000), 'the board opens with snap to grid on');
@@ -3854,7 +3854,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
   describe('copying and cutting with arrows and locks', { skip: noBrowser }, () => {
     let board, entry;
     const byId = id => `document.querySelector('#wb-${id}')`;
-    const centreOf = (p, id) => p.evaluate(`(() => { const r = ${byId(id)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const centreOf = (p, id) => stillAt(p, `(() => { const r = ${byId(id)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     const saved = () => Object.fromEntries(fs.readdirSync(path.join(board, 'db/elements')).filter(f => f.endsWith('.json')).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(board, 'db/elements', f), 'utf8'))]));
     const selection = `JSON.stringify(window.__openArtifactsWhiteboard.state().selection)`;
     const mod = process.platform === 'darwin' ? { meta: true } : { ctrl: true };
@@ -3901,7 +3901,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const clipboardEvent = (p, type) => p.evaluate(`(() => { window.__d = window.__d ?? new DataTransfer(); document.dispatchEvent(new ClipboardEvent('${type}', { bubbles: true, cancelable: true, clipboardData: window.__d })); return true; })()`);
 
     it('copies and duplicates the arrows running between the copied items, not ones to items left out', async () => {
-      const p = await browser.load(entry, { ready: byId('ab') });
+      const p = await browser.load(entry, { ready: boardShown(byId('ab')) });
       try {
         await pick(p, 'a', 'b');
         await clipboardEvent(p, 'copy');
@@ -3922,7 +3922,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('leaves a locked note and the sticker on it when its section is deleted', async () => {
-      const p = await browser.load(entry, { ready: byId('st') });
+      const p = await browser.load(entry, { ready: boardShown(byId('st')) });
       try {
         await p.evaluate(`${surface}.focus(); location.hash = '#element=sec'; 1`);
         assert.ok(await p.waitFor(`${selection} === '["sec"]'`, 3000), `selected ${await p.evaluate(selection)}`);
@@ -3934,7 +3934,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('cuts around a locked item and joins the hanging arrow again when the cut is pasted', async () => {
-      const p = await browser.load(entry, { ready: byId('xy') });
+      const p = await browser.load(entry, { ready: boardShown(byId('xy')) });
       try {
         await pick(p, 'x', 'lk');
         await clipboardEvent(p, 'cut');
@@ -3949,7 +3949,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('copies words in reading order with list marks and link addresses, and as paragraphs, titles and lists in the HTML', async () => {
-      const p = await browser.load(entry, { ready: byId('p1') });
+      const p = await browser.load(entry, { ready: boardShown(byId('p1')) });
       try {
         await p.evaluate(`${surface}.focus(); location.hash = '#group=grp'; 1`);
         assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.state().selection.length === 2`, 3000), `selected ${await p.evaluate(selection)}`);
@@ -3961,7 +3961,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('pastes an address over a locked picture as its own item, leaving the picture unlinked', async () => {
-      const p = await browser.load(entry, { ready: byId('pic') });
+      const p = await browser.load(entry, { ready: boardShown(byId('pic')) });
       try {
         await p.evaluate(`${surface}.focus(); location.hash = '#element=pic'; 1`);
         assert.ok(await p.waitFor(`${selection} === '["pic"]'`, 3000));
@@ -3999,13 +3999,13 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     after(async () => { await run.run(['stop', board]); });
 
     it('opens over a selected word with it, starts at the note in view, and goes back into the note with the word selected on Escape', async () => {
-      const p = await browser.load(entry, { ready: byId('near') });
+      const p = await browser.load(entry, { ready: boardShown(byId('near')) });
       try {
         await p.evaluate(`window.__openArtifactsWhiteboard.setCamera({ x: -200, y: -200, zoom: 1 }); 1`);
         await new Promise(resolve => setTimeout(resolve, 100));
         const edit = `document.querySelector('#wb-near .wb-edit')`;
         const startEditing = async () => {
-          await p.click(...await p.evaluate(`(() => { const r = ${byId('near')}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
+          await clickStill(p, `(() => { const r = ${byId('near')}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
           await p.press('Enter');
           assert.ok(await p.waitFor(`${edit} && document.activeElement === ${edit}`, 3000), 'Enter opens the note for typing');
           assert.ok(await p.evaluate(`(() => { const box = ${edit}; const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); for (let t = texts.nextNode(); t; t = texts.nextNode()) { const at = t.nodeValue.indexOf('beta'); if (at >= 0) { getSelection().setBaseAndExtent(t, at, t, at + 4); return true; } } return false; })()`), 'the word is selected');
@@ -4034,7 +4034,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('puts a match out of view in the middle of it, ringed while too small to read', async () => {
-      const p = await browser.load(entry, { ready: byId('near') });
+      const p = await browser.load(entry, { ready: boardShown(byId('near')) });
       try {
         await p.evaluate(`window.__openArtifactsWhiteboard.setCamera({ x: -200, y: -200, zoom: 0.4 }); 1`);
         await new Promise(resolve => setTimeout(resolve, 100));
@@ -4056,13 +4056,13 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('opens from Find in the zoom menu and gives the keyboard back to the zoom button', async () => {
-      const p = await browser.load(entry, { ready: byId('near') });
+      const p = await browser.load(entry, { ready: boardShown(byId('near')) });
       try {
         const zoomButton = `[...document.querySelectorAll('button')].find(b => /^Zoom /.test(b.getAttribute('aria-label') ?? ''))`;
-        await p.click(...await p.evaluate(`(() => { const r = ${zoomButton}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
+        await clickStill(p, `(() => { const r = ${zoomButton}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         const item = `[...document.querySelectorAll('[role="menuitem"]')].find(i => i.textContent.trim().startsWith('Find'))`;
         assert.ok(await p.waitFor(`!!${item}`, 3000), 'the zoom menu has Find');
-        await p.click(...await p.evaluate(`(() => { const r = ${item}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
+        await clickStill(p, `(() => { const r = ${item}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         assert.ok(await p.waitFor(`document.activeElement === ${field}`, 3000), 'Find opens the bar with the field focused');
         await new Promise(resolve => setTimeout(resolve, 300));
         assert.equal(await p.evaluate(`document.activeElement === ${field}`), true, 'the closing menu does not take the keyboard back');
@@ -4129,7 +4129,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     };
 
     it('says a paste brought nothing usable, and adds nothing', async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       try {
         await p.evaluate(`${surface}.focus(); 1`);
         const before = await p.evaluate(count);
@@ -4141,7 +4141,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('turns chat emoji pictures back into emoji when pasting words on the board', async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       try {
         await p.evaluate(`${surface}.focus(); 1`);
         const before = await p.evaluate(`window.__openArtifactsWhiteboard.state().elements`);
@@ -4155,7 +4155,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('adds a picture written into pasted HTML as a picture, with its description', async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       try {
         await p.evaluate(`${surface}.focus(); 1`);
         // A 16×16 picture of many colors, well past the smallest one worth taking.
@@ -4175,7 +4175,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('keeps the formatting of words from another app in a note, and pastes a list alone mid-line as its words', async () => {
-      const p = await browser.load(entry, { ready: byId('r') });
+      const p = await browser.load(entry, { ready: boardShown(byId('r')) });
       try {
         await typeInto(p, 'r');
         await pasteFlavors(p, { text: 'Plan\nship\ntest', html: '<meta charset="utf-8"><p><b>Plan</b></p><ul><li>ship</li><li>test</li></ul>' });
@@ -4191,7 +4191,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('pastes formatting with nothing to show inline as lines: lists, code as its words, and words sent in as stored text', async () => {
-      const p = await browser.load(entry, { ready: byId('u') });
+      const p = await browser.load(entry, { ready: boardShown(byId('u')) });
       try {
         await typeInto(p, 'u');
         await pasteFlavors(p, { text: 'a\nb', html: '<ul><li>a</li><li>b</li></ul>' });
@@ -4214,7 +4214,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('reads Markdown pasted as plain text in a note and on the board, and keeps words copied from a text here', async () => {
-      const p = await browser.load(entry, { ready: byId('w') });
+      const p = await browser.load(entry, { ready: boardShown(byId('w')) });
       try {
         await typeInto(p, 'w');
         await pasteFlavors(p, { text: '**bold** and [link](https://x.dev/)' });
@@ -4232,7 +4232,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('pastes items copied from the board into text as their texts, and a link to a page as a mention of it', async () => {
-      const p = await browser.load(entry, { ready: byId('pg') });
+      const p = await browser.load(entry, { ready: boardShown(byId('pg')) });
       try {
         const items = [{ type: 'note', x: 0, y: 0, w: 200, h: 120, color: 'yellow', text: 'See [@Two](#page-p2)' }];
         const encoded = Buffer.from(JSON.stringify({ openArtifacts: 1, kind: 'whiteboard-elements', data: items })).toString('base64');
@@ -4248,7 +4248,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('keeps the formatting of words from another app on the board, and every character with ⇧⌘V', async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       try {
         const itemsSaying = text => Object.values(saved()).filter(e => e.type === 'text' && e.text === text).length;
         await p.evaluate(`${surface}.focus(); 1`);
@@ -4263,7 +4263,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('puts pasted words at the pointer as a text item, a link to a page as its card, and leaves a blank paste alone', async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       try {
         const ids = () => Object.keys(saved());
         const before = ids();
@@ -4288,7 +4288,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('pastes another app’s table with its header, formatting and fills, a Markdown table as a table, and a copied list as words', async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       try {
         const known = new Set(Object.keys(saved()));
         const added = type => Object.entries(saved()).filter(([id, e]) => !known.has(id) && e.type === type).map(([, e]) => e);
@@ -4328,7 +4328,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('stacks words and tables pasted together as separate items, and pastes a table into a text as lines', async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       try {
         const known = new Set(Object.keys(saved()));
         const added = () => Object.entries(saved()).filter(([id]) => !known.has(id)).map(([, e]) => e).sort((a, b) => a.y - b.y);
@@ -4376,7 +4376,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('pastes stickies copied from another whiteboard app as a grid of yellow notes, unless pasted as plain text', async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       try {
         const known = new Set(Object.keys(saved()));
         const added = () => Object.entries(saved()).filter(([id]) => !known.has(id)).map(([, e]) => e).sort((a, b) => a.x - b.x);
@@ -4406,7 +4406,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it("keeps the Edit menu's Copy, Cut and Paste usable on picked items, and makes its Select all pick every item", async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       try {
         const asks = (type) => p.evaluate(`(() => { const e = new Event('${type}', { bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; })()`);
         const picked = () => p.evaluate('window.__openArtifactsWhiteboard.state().selection.length');
@@ -4432,7 +4432,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('closes the board menu on the paste key, and the paste lands where the menu was opened', async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       try {
         const known = new Set(Object.keys(saved()));
         const added = () => Object.entries(saved()).filter(([id]) => !known.has(id)).map(([, e]) => e);
@@ -4458,7 +4458,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('pastes a screenshot at the pointer, the next a step further, and beside the picked picture once the pointer leaves the board', async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       const camera = await p.evaluate(`window.__openArtifactsWhiteboard.state().camera`);
       try {
         // An empty stretch of the board, away from what the other tests paste.
@@ -4495,7 +4495,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('places a note with Enter where there is room: in the middle of the view, then beside the picked note, tops lined up', async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       const camera = await p.evaluate(`window.__openArtifactsWhiteboard.state().camera`);
       try {
         await p.evaluate(`window.__openArtifactsWhiteboard.setCamera({ x: 20000, y: 20000, zoom: 1 }); 1`);
@@ -4531,7 +4531,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('keeps the description of a picture copied from a page', async () => {
-      const p = await browser.load(entry, { ready: byId('n') });
+      const p = await browser.load(entry, { ready: boardShown(byId('n')) });
       try {
         await p.evaluate(`${surface}.focus(); 1`);
         const described = () => Object.values(saved()).filter(e => e.type === 'image' && e.alt === 'A cat on a mat').length;
@@ -4542,7 +4542,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     });
 
     it('pastes only the words with ⇧⌘V in a text field, tidies other apps’ pastes there, and puts a pasted picture on the board', async () => {
-      const p = await browser.load(entry, { ready: byId('m') });
+      const p = await browser.load(entry, { ready: boardShown(byId('m')) });
       try {
         await typeInto(p, 'm');
         const pasteFormatted = () => p.evaluate(`(() => {
@@ -4604,12 +4604,12 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const p = await browser.load(url, { ready });
       const img = "document.querySelector('[data-wb-id=\"scene\"] img')";
       assert.ok(await p.waitFor(`${img}?.src.startsWith('blob:') && ${img}.naturalWidth > 0`, 15000), 'the watercolor look is painted');
-      const r = await p.evaluate(`(() => {const r = document.querySelector('[data-wb-id="scene"]').getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height};})()`);
+      const r = await stillAt(p, `(() => {const r = document.querySelector('[data-wb-id="scene"]').getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height};})()`);
       await p.clickTimes(r.x + (300 * r.w) / 400, r.y + (80 * r.h) / 240, 2);
       assert.ok(await p.waitFor("document.querySelector('[data-wb-layer-frame]')", 3000), 'the sun is picked');
       return { p, img };
     };
-    const center = (p, selector) => p.evaluate(`(() => {const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];})()`);
+    const center = (p, selector) => stillAt(p, `(() => {const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];})()`);
 
     before(async () => {
       ({ dir: board, url: boardUrl } = await openScene('whiteboard-layers'));
@@ -4636,7 +4636,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
           new MutationObserver(() => { if (!node.src.startsWith('blob:')) window.__flat.push(node.src.slice(0, 30)); }).observe(node, { attributes: true, attributeFilter: ['src'] });
           window.__firstPaint = node.src;
         })()`);
-        const backward = await p.evaluate(`(() => {const r = document.querySelector('[data-wb-layer-action="backward"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];})()`);
+        const backward = await stillAt(p, `(() => {const r = document.querySelector('[data-wb-layer-action="backward"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];})()`);
         await p.click(...backward);
         assert.ok(await until(() => layers().join() === 'sky_wash,sun,green-hill'), `saved order ${layers()}`);
         assert.ok(await p.waitFor(`${img}.src !== window.__firstPaint && ${img}.src.startsWith('blob:')`, 15000), 'the new painting arrives');
@@ -5073,7 +5073,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         // Back the other way, then the box is in the open again.
         await p.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 600, y: 400, deltaX: 0, deltaY: -120, modifiers: 8 });
         assert.ok(await p.waitFor(`${camera}.x === ${before.x}`, 3000), 'Shift with the wheel did not pan back');
-        const at = await p.evaluate(`(() => { const r = document.querySelector('#wb-box').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+        const at = await stillAt(p, `(() => { const r = document.querySelector('#wb-box').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         assert.ok(await p.evaluate(`!!document.elementFromPoint(${at[0]}, ${at[1]})?.closest('#wb-box')`), `the box is not under ${at}`);
         await p.click(...at);
         const barButton = `document.querySelector('[data-wb-bar="selection"] button')`;
@@ -5125,7 +5125,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const said = text => `(document.querySelector('.wb-announcer')?.textContent ?? '').includes(${JSON.stringify(text)})`;
       const surface = `document.querySelector('[data-testid="board-surface"]')`;
       const shown = id => `!!document.querySelector('.wb-elements [data-wb-id="${id}"]')`;
-      const center = id => p.evaluate(`(() => { const r = document.querySelector('.wb-elements [data-wb-id="${id}"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const center = id => stillAt(p, `(() => { const r = document.querySelector('.wb-elements [data-wb-id="${id}"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       const selection = 'window.__openArtifactsWhiteboard.state().selection.join()';
       const text = id => `window.__openArtifactsWhiteboard.elements(['${id}'])[0]?.text`;
       const key = async (key, code, keyCode, modifiers) => {
@@ -5212,12 +5212,13 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
 
         // An editor's right-click inside a section picks the section; its menu names the link by what it points at.
         await p.press('Escape');
-        const inside = await p.evaluate(`(() => { const r = document.querySelector('.wb-elements [data-wb-id="s1"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+        const inside = await stillAt(p, `(() => { const r = document.querySelector('.wb-elements [data-wb-id="s1"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         await p.rightClick(...inside);
         const row = `[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.includes('Copy link to section'))`;
         assert.ok(await p.waitFor(row, 3000), 'the section\'s menu has no Copy link to section');
         assert.ok(await p.evaluate(`${row}.textContent.includes(${JSON.stringify(apple ? '⌥⌘L' : 'Ctrl+Alt+L')})`), 'the row does not show its key');
         await p.press('Escape');
+        assert.ok(await p.waitFor(`!document.querySelector('[role=menu]')`, 3000), 'the section\'s menu stayed open');
 
         // With the hand tool the right-click is the board's menu, with the section's link, and the selection stays.
         await p.click(...await center('n1'));
@@ -5265,7 +5266,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         // With the right note wholly in view and selected, narrower still keeps it in view.
         await p.evaluate(`window.__openArtifactsWhiteboard.setCamera({ x: -60, y: -200, zoom: 0.8 })`);
         assert.ok(await p.waitFor(`${state}.camera.zoom === 0.8`, 3000));
-        const right = await p.evaluate(`(() => { const r = document.querySelector('.wb-elements [data-wb-id="right"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+        const right = await stillAt(p, `(() => { const r = document.querySelector('.wb-elements [data-wb-id="right"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         await p.click(...right);
         assert.ok(await p.waitFor(`JSON.stringify(${state}.selection) === '["right"]'`, 3000), `the right note was not selected: ${await p.evaluate(`JSON.stringify(${state}.selection)`)}`);
         await p.cdp('Emulation.setDeviceMetricsOverride', { width: 700, height: 700, deviceScaleFactor: 1, mobile: false });
@@ -5299,7 +5300,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const p = await browser.load(url + '?open_artifacts_bench=1', { ready });
       const apple = process.platform === 'darwin';
       const surface = `document.querySelector('[data-testid="board-surface"]')`;
-      const center = id => p.evaluate(`(() => { const r = document.querySelector('.wb-elements [data-wb-id="${id}"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const center = id => stillAt(p, `(() => { const r = document.querySelector('.wb-elements [data-wb-id="${id}"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       // The menu's rows in order, "|" between groups, each by its label (without its key).
       const rows = async () => p.evaluate(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox], [role=menu] [role=separator]')].map(e => e.getAttribute('role') === 'separator' ? '|' : (e.querySelector('.flex-1 > .truncate') ?? e.querySelector('.flex-1'))?.textContent.trim())`);
       const menuOpen = `document.querySelectorAll('[role=menu] [role=menuitem]').length > 0`;
@@ -5333,7 +5334,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         // The board's menu: comments, clipboard, links, then the view; Fit names ⇧1 only with letter keys on.
         await p.evaluate(`${surface}.focus()`);
         await p.press('Escape');
-        const empty = await p.evaluate(`(() => { const r = document.querySelector('[data-testid="board-surface"]').getBoundingClientRect(); return [r.x + r.width * 0.75, r.y + r.height * 0.8]; })()`);
+        const empty = await stillAt(p, `(() => { const r = document.querySelector('[data-testid="board-surface"]').getBoundingClientRect(); return [r.x + r.width * 0.75, r.y + r.height * 0.8]; })()`);
         await p.rightClick(...empty);
         assert.ok(await p.waitFor(menuOpen, 3000), 'no board menu');
         const boardRows = await rows();
@@ -5400,7 +5401,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const p = await browser.load(boardUrl, { ready });
       try {
         assert.ok(await p.waitFor(`Boolean(document.querySelector('${idea} .wb-text-hint'))`, 5000));
-        const at = await p.evaluate(`(() => { const r = document.querySelector('${idea}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+        const at = await stillAt(p, `(() => { const r = document.querySelector('${idea}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         await p.click(...at);
         assert.ok(await p.waitFor(`document.activeElement?.isContentEditable && document.querySelector('${idea}')?.contains(document.activeElement)`, 3000));
         await p.type('Mine');
@@ -5408,7 +5409,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await until(() => JSON.parse(fs.readFileSync(file)).text === 'Mine'), 'the typed text is saved');
         // The agent rewrites the text on disk.
         fs.writeFileSync(file, JSON.stringify({ type: 'text', x: 0, y: 0, text: 'Theirs', placeholder: 'First idea' }));
-        assert.ok(await p.waitFor(`document.querySelector('${idea}')?.textContent.includes('Theirs')`, 10000), 'the rewrite shows');
+        assert.ok(await p.waitFor(`document.querySelector('${idea}')?.textContent.includes('Theirs')`, OUTSIDE_WRITE_MS), 'the rewrite shows');
         await p.press('z', mod);
         assert.ok(await p.waitFor(`[...document.querySelectorAll('[data-toast]')].some(t => t.textContent.includes(${JSON.stringify(message)}))`, 5000), 'the page says why');
         assert.ok(await p.evaluate(`document.querySelector('${idea}').textContent.includes('Theirs')`), 'their text stays');
@@ -5430,7 +5431,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const { url: boardUrl } = await run.json(['open', board, '--type', 'whiteboard', '--json']);
       const p = await browser.load(boardUrl + '?open_artifacts_bench=1', { ready, ignore: [/net::ERR_INTERNET_DISCONNECTED/, /Failed to fetch/, /WebSocket connection to .* failed/, /ERR_NETWORK_CHANGED/] });
       try {
-        const at = await p.evaluate(`(() => { const r = document.querySelector('#wb-box').getBoundingClientRect(); return [r.x + r.width / 2, r.y + 12]; })()`);
+        const at = await stillAt(p, `(() => { const r = document.querySelector('#wb-box').getBoundingClientRect(); return [r.x + r.width / 2, r.y + 12]; })()`);
         await p.click(...at);
         assert.ok(await p.waitFor(`JSON.stringify(window.__openArtifactsWhiteboard.state().selection) === '["box"]'`, 5000), 'the box is selected');
         await p.cdp('Network.enable', {});
@@ -5680,7 +5681,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await until(() => saved().pic.crop !== undefined), 'the crop is saved as it is dragged');
         const cropped = saved().pic;
         fs.writeFileSync(path.join(board, 'db/elements/pic.json'), JSON.stringify({ ...cropped, src: '_blob/' + otherPicture }));
-        assert.ok(await p.waitFor(said('The image changed while you were cropping, so the crop was not kept.'), 10000), 'the board did not say why cropping stopped');
+        assert.ok(await p.waitFor(said('The image changed while you were cropping, so the crop was not kept.'), OUTSIDE_WRITE_MS), 'the board did not say why cropping stopped');
         assert.ok(await p.waitFor("!document.querySelector('.wb-crop')", 3000), 'cropping stopped');
         assert.ok(await until(() => saved().pic.crop === undefined, 5000), `the crop stayed: ${JSON.stringify(saved().pic)}`);
         const { x: px, y: py, w, h, src } = saved().pic;
@@ -5726,7 +5727,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     let board, boardUrl;
     const tools = '[aria-label="Board tools"]';
     const stored = () => fs.readdirSync(path.join(board, 'db/elements')).filter(name => name.endsWith('.json') && !name.startsWith('.')).map(name => JSON.parse(fs.readFileSync(path.join(board, 'db/elements', name), 'utf8')));
-    const centre = (p, expression) => p.evaluate(`(() => { const r = (${expression}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const centre = (p, expression) => stillAt(p, `(() => { const r = (${expression}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     const mouse = (p, type, x, y, buttons) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: 1 });
     const fresh = async () => {
       const p = await browser.load(boardUrl, { ready });
@@ -5811,7 +5812,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await mouse(p, 'mouseReleased', x + 150, y - 120, 0);
         assert.ok(await until(() => noteIds().length === before.length + 1), 'a note was placed');
         const id = noteIds().find(each => !before.includes(each));
-        const top = await p.evaluate(`(() => { const r = document.querySelector('#wb-${id}').getBoundingClientRect(); return [r.left + r.width / 2, r.top]; })()`);
+        const top = await stillAt(p, `(() => { const r = document.querySelector('#wb-${id}').getBoundingClientRect(); return [r.left + r.width / 2, r.top]; })()`);
         assert.ok(Math.abs(top[0] - (x + 150)) < 20, `the note hangs straight below the drop, not at ${top}`);
         assert.ok(top[1] < y - 120 && top[1] > y - 120 - 40, `its top edge is just above the drop, at ${top[1]} for ${y - 120}`);
         assert.equal(await p.evaluate(`document.querySelector('[data-wb-peel-layer] canvas.wb-peel')`), null, 'the held note is put down');
@@ -5927,7 +5928,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const presence = (p, client, patch) =>
       p.evaluate(`fetch(new URL('_api/presence', location.href), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(${JSON.stringify({ client, patch })}) }).then(r => r.status)`);
     const openList = async p => {
-      if (!await p.evaluate(`!!${at('[data-wb-pages-list]')}`)) await p.click(...await p.evaluate(center('[data-wb-pages-button]')));
+      if (!await p.evaluate(`!!${at('[data-wb-pages-list]')}`)) await clickStill(p, center('[data-wb-pages-button]'));
       assert.ok(await p.waitFor(at('[data-wb-page-row="p2"] [data-wb-page-name]'), 3000), 'the pages list did not open');
     };
 
@@ -5954,7 +5955,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
 
         // A click on the face follows them: the tab hangs from the top edge, with an outline round the board.
         await hear(p);
-        await p.click(...await p.evaluate(center(face)));
+        await clickStill(p, center(face));
         assert.ok(await p.waitFor(`!!${at(tab)} && !!${at('.wb-follow[data-framed]')}`, 5000), 'no follow tab after a click on the face');
         assert.match(await p.evaluate(`${at(tab)}.textContent`), /Stop$/);
         assert.ok(await p.waitFor(said('Following '), 3000), `following was not said: ${await p.evaluate('JSON.stringify(window.__heard)')}`);
@@ -5982,7 +5983,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.equal(await p.evaluate(`${at(asked)}.getAttribute('aria-label')`), 'Asked to follow');
         assert.match(await p.evaluate(`${at(asked)}.textContent`), / asked everyone to followFollow$/);
         assert.equal(await p.evaluate(`!!${at('.wb-follow[data-framed]')}`), false, 'the board is framed while not following');
-        await p.click(...await p.evaluate(center(`${asked} button`)));
+        await clickStill(p, center(`${asked} button`));
         assert.ok(await p.waitFor(`!!${at(tab)} && !${at(asked)}`, 5000), 'Follow on the note does not follow');
         assert.deepEqual(p.problems, []);
       } finally { await p.close(); await run.run(['stop', board]); }
@@ -6027,14 +6028,14 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await p.evaluate('window.__openArtifactsWhiteboard.setCamera({ x: -300, y: -200, zoom: 1 })');
         // The first outside write makes the agent busy; what it changes next is marked.
         await write(text('a', 'first again'));
-        await pause(1200);
+        await agentIs(p, true);
         await write(text('a', 'first, third time'));
-        assert.ok(await p.waitFor(`document.querySelectorAll('.wb-turn-mark').length > 0`, 5000), 'what the agent changed is not marked');
+        assert.ok(await p.waitFor(`document.querySelectorAll('.wb-turn-mark').length > 0`, OUTSIDE_WRITE_MS), 'what the agent changed is not marked');
         assert.ok(await p.waitFor(`!!${at('.wb-turn-cursor')}`, 3000), 'no agent cursor while it works');
 
         // A change out of view is work to follow; once following stops, the next one is counted instead.
         await write(text('far', 'far, changed'));
-        assert.ok(await p.waitFor(banner, 5000), 'a change out of view is not followed');
+        assert.ok(await p.waitFor(banner, OUTSIDE_WRITE_MS), 'a change out of view is not followed');
         assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.state().camera.x > 5000`, 5000), 'the view did not go to the change');
         // On a phone-sized touch screen the top bars move down under the tab while following the agent.
         await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -6046,17 +6047,17 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await p.press('Escape');
         assert.ok(await p.waitFor(`!${banner}`, 3000), 'Escape did not stop following');
         await write(text('a', 'first, fourth time'));
-        assert.ok(await p.waitFor(pill, 5000), 'a change out of view is not counted');
+        assert.ok(await p.waitFor(pill, OUTSIDE_WRITE_MS), 'a change out of view is not counted');
         assert.match(await p.evaluate(`${pill}.textContent`), /1 to see/);
 
         // A change on the other page puts a dot on the pages button and the page's row, until the page opens.
         await write(text('b', 'second, changed'));
-        assert.ok(await p.waitFor(`!!${at('[data-wb-pages-button] [data-wb-changed-dot]')}`, 5000), 'no dot on the pages button');
+        assert.ok(await p.waitFor(`!!${at('[data-wb-pages-button] [data-wb-changed-dot]')}`, OUTSIDE_WRITE_MS), 'no dot on the pages button');
         assert.equal(await p.evaluate(`${at('[data-wb-pages-button]')}.getAttribute('aria-label')`), '2 pages, First, changes elsewhere');
         await openList(p);
         assert.equal(await p.evaluate(`${at('[data-wb-page-row="p2"] [data-wb-page-name]')}.getAttribute('aria-label')`), 'Second, changed');
         assert.ok(await p.evaluate(`!!${at('[data-wb-page-row="p2"] [data-wb-changed-dot]')}`), 'no dot on the page\'s row');
-        await p.click(...await p.evaluate(center('[data-wb-page-row="p2"] [data-wb-page-name]')));
+        await clickStill(p, center('[data-wb-page-row="p2"] [data-wb-page-name]'));
         assert.ok(await p.waitFor(`!${at('[data-wb-pages-button] [data-wb-changed-dot]')}`, 3000), 'opening the page left its dot');
 
         // Once the agent stops, a line says what it did.
@@ -6075,7 +6076,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const label = `${at('.wb-empty-agent .wb-cursor-name')}?.textContent`;
       try {
         await run.json(['write-db', board, JSON.stringify([{ op: 'update', path: 'board/meta', data: { title: 'Empty board' } }])]);
-        assert.ok(await p.waitFor(`!!${at('.wb-empty-stage')}`, 5000), 'no agent on the empty board while it works');
+        assert.ok(await p.waitFor(`!!${at('.wb-empty-stage')}`, OUTSIDE_WRITE_MS), 'no agent on the empty board while it works');
         assert.equal(await p.evaluate(`${at('.wb-empty-busy [role=status]')}.textContent`), 'The agent is working\u2026');
         assert.ok(await p.waitFor(`${label} === 'Usually a minute or two'`, 6000), `the line stays ${await p.evaluate(label)}`);
         assert.deepEqual(p.problems, []);
@@ -6107,7 +6108,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const openOver = async (row, col) => {
       const p = await browser.load(entry, { ready });
       assert.ok(await p.waitFor(`document.querySelector('${cell('r2', 'c1')}')`, 10000));
-      await p.click(...await p.evaluate(center(cell('r2', 'c1'))));
+      await clickStill(p, center(cell('r2', 'c1')));
       assert.ok(await p.waitFor(`${selection} === '["t"]'`, 5000), 'the table is selected');
       await p.hover(...await p.evaluate(center(cell(row, col))));
       assert.ok(await p.waitFor(`document.querySelector('${rowHandle}') && document.querySelector('${colHandle}')`, 3000), 'the handles show');
@@ -6153,7 +6154,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       restore();
       const p = await openOver('r3', 'c2');
       try {
-        await p.click(...await p.evaluate(center(colHandle)));
+        await clickStill(p, center(colHandle));
         assert.ok(await p.waitFor(`${menuRows} === '["Insert column left","Insert column right","Delete column"]'`, 3000), 'the column menu opens');
         await p.press('Escape');
         assert.ok(await p.waitFor(`!document.querySelector('[role=menu]')`, 3000), 'the menu closes');
@@ -6161,7 +6162,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.equal(await p.evaluate(selection), '["t"]', 'the table stays selected');
         const align = '[data-wb-bar="selection"] button[aria-label^="Alignment"]';
         assert.equal(await p.evaluate(`document.querySelector('${align}').getAttribute('aria-label')`), 'Alignment: Left', 'the bar shows the column\u2019s alignment');
-        await p.click(...await p.evaluate(center(align)));
+        await clickStill(p, center(align));
         assert.ok(await p.waitFor(menuItem('Center'), 3000));
         await p.evaluate(`${menuItem('Center')}.click()`);
         assert.ok(await until(() => saved().aligns?.c2 === 'center'), 'the picked column is aligned');
@@ -6179,7 +6180,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const mod = process.platform === 'darwin' ? { meta: true } : { ctrl: true };
       const words = () => rowOrder().map((row) => saved().rows[row].c1);
       try {
-        await p.click(...await p.evaluate(center(rowHandle)));
+        await clickStill(p, center(rowHandle));
         assert.ok(await p.waitFor(`document.querySelector('[role=menu]')`, 3000), 'the row menu opens');
         await p.press('Escape');
         assert.ok(await p.waitFor(`!document.querySelector('[role=menu]') && document.querySelector('[data-testid=table-lines-picked]')`, 3000), 'the row stays picked');
@@ -6190,15 +6191,15 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await p.press('z', mod);
         assert.ok(await until(() => rowOrder().length === 4), 'one undo takes the copy away');
 
-        await p.click(...await p.evaluate(center(rowHandle)));
+        await clickStill(p, center(rowHandle));
         assert.ok(await p.waitFor(`document.querySelector('[role=menu]')`, 3000));
         await p.press('Escape');
         assert.ok(await p.waitFor(`!document.querySelector('[role=menu]') && document.querySelector('[data-testid=table-lines-picked]')`, 3000));
         await p.press('c', { ...mod, commands: ['copy'] });
-        await p.click(...await p.evaluate(center(cell('r4', 'c1'))));
+        await clickStill(p, center(cell('r4', 'c1')));
         await p.hover(...await p.evaluate(center(cell('r4', 'c2'))));
         assert.ok(await p.waitFor(`document.querySelector('${rowHandle}')`, 3000));
-        await p.click(...await p.evaluate(center(rowHandle)));
+        await clickStill(p, center(rowHandle));
         assert.ok(await p.waitFor(`document.querySelector('[role=menu]')`, 3000));
         await p.press('Escape');
         assert.ok(await p.waitFor(`!document.querySelector('[role=menu]') && document.querySelector('[data-testid=table-lines-picked]')`, 3000), 'the last row is picked');
@@ -6222,7 +6223,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         // The bar is drawn again for typing (a new button, moved) just after the cell opens: press it once it holds still.
         const steady = () => p.evaluate(`new Promise(resolve => { const button = document.querySelector('${align}'); const at = () => JSON.stringify(button?.getBoundingClientRect()); const was = at(); setTimeout(() => resolve(button !== null && document.querySelector('${align}') === button && was === at()), 150); })`);
         for (let i = 0; i < 20 && !await steady(); i++);
-        await p.click(...await p.evaluate(center(align)));
+        await clickStill(p, center(align));
         assert.ok(await p.waitFor(menuItem('Right'), 3000));
         await p.evaluate(`${menuItem('Right')}.click()`);
         assert.ok(await until(() => saved().aligns?.c1 === 'right'), 'the cell\u2019s column is aligned');
@@ -6236,13 +6237,13 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       restore();
       const p = await openOver('r2', 'c1');
       try {
-        await p.click(...await p.evaluate(center(rowHandle)));
+        await clickStill(p, center(rowHandle));
         assert.ok(await p.waitFor(`${menuRows} === '["Insert row above","Insert row below","Delete row"]'`, 3000));
         await p.press('Escape');
         assert.ok(await p.waitFor(`!document.querySelector('[role=menu]')`, 3000));
         await p.hover(...await p.evaluate(center(cell('r3', 'c1'))));
         assert.ok(await p.waitFor(`(() => { const h = document.querySelector('${rowHandle}').getBoundingClientRect(), c = document.querySelector('${cell('r3', 'c1')}').getBoundingClientRect(); return h.top > c.top && h.bottom < c.bottom; })()`, 3000), 'the handle follows the pointer');
-        await p.click(...await p.evaluate(center(rowHandle)), { shift: true });
+        await clickStill(p, center(rowHandle), { shift: true });
         assert.ok(await p.waitFor(said('2 rows selected'), 3000), 'the pick is said');
         assert.equal(await p.evaluate(`document.querySelectorAll('[data-testid=table-lines-picked]').length`), 1, 'neighbouring rows are marked as one band');
         await p.press('Delete');
@@ -6256,14 +6257,14 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       restore();
       const p = await openOver('r1', 'c1');
       try {
-        await p.click(...await p.evaluate(center(rowHandle)));
+        await clickStill(p, center(rowHandle));
         assert.ok(await p.waitFor(`${menuRows} === '["Insert row below","Header row","Delete row"]'`, 3000), 'no row goes above the header row');
         assert.equal(await p.evaluate(`${menuItem('Header row')}.querySelector('svg') !== null`), true, 'the header row is checked');
         await p.evaluate(`${menuItem('Header row')}.click()`);
         assert.ok(await until(() => saved().head === false), 'the header row is off');
         assert.ok(await p.waitFor(said('Header row off'), 3000));
         await p.hover(...await p.evaluate(center(cell('r1', 'c2'))));
-        await p.click(...await p.evaluate(center(rowHandle)));
+        await clickStill(p, center(rowHandle));
         assert.ok(await p.waitFor(menuItem('Insert row above'), 3000));
         await p.evaluate(`${menuItem('Insert row above')}.click()`);
         assert.ok(await until(() => rowOrder().length === 5 && rowOrder()[1] === 'r1'), 'a row is added above the first');
@@ -6319,7 +6320,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const pickWith = async (p, handle, row, col) => {
       await p.hover(...await p.evaluate(center(cell(row, col))));
       assert.ok(await p.waitFor(`document.querySelector('${handle}')`, 3000));
-      await p.click(...await p.evaluate(center(handle)));
+      await clickStill(p, center(handle));
       assert.ok(await p.waitFor(`${menuRows} !== '[]'`, 3000), 'the handle menu opens');
       await p.press('Escape');
       assert.ok(await p.waitFor(`!document.querySelector('[role=menu]') && ${picked}`, 3000), 'the line stays picked');
@@ -6338,7 +6339,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await p.waitFor(`${picked}?.hasAttribute('data-untinted')`, 3000), 'pressing the bar keeps the row picked with its tint hidden');
         const green = '[role=group][aria-label="Fill color"] button[aria-label="Green"]';
         assert.ok(await p.waitFor(`document.querySelector('${green}')`, 3000));
-        await p.click(...await p.evaluate(center(green)));
+        await clickStill(p, center(green));
         assert.ok(await until(() => Object.keys(saved().fills?.r3 ?? {}).sort().join() === 'c1,c2,c3'), `every cell of the row is colored: ${JSON.stringify(saved().fills)}`);
         assert.equal(saved().fills?.r2, undefined, 'the other rows are not');
         assert.ok(await p.waitFor(said('Fill color updated to Green'), 3000));
@@ -6381,7 +6382,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await pickWith(p, colHandle, 'r3', 'c2');
         await p.click(...await steadyAt(p, '[data-wb-bar="selection"] button[aria-label^="Alignment"]'));
         assert.ok(await p.waitFor(menuItem('Center'), 3000));
-        await p.click(...await p.evaluate(`(() => { const r = ${menuItem('Center')}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
+        await clickStill(p, `(() => { const r = ${menuItem('Center')}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         assert.ok(await until(() => saved().aligns?.c2 === 'center'), 'a press on the menu row aligns the picked column');
         assert.equal(saved().textAlign, undefined, 'not the table');
         assert.ok(await p.waitFor(picked, 3000), 'and keeps it picked');
@@ -6413,7 +6414,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.equal(await open('Heat map color'), fills, 'so does the cell being typed in');
         const none = '[role=group][aria-label="Heat map color"] button[data-swatch=none]';
         assert.equal(await p.evaluate(`document.querySelector('${none}').getAttribute('aria-pressed')`), 'false');
-        await p.click(...await p.evaluate(center(none)));
+        await clickStill(p, center(none));
         assert.ok(await until(() => saved().heat?.cols?.c3 === undefined), 'None takes the heat map off');
         assert.ok(await p.waitFor(said('Heat map removed'), 3000));
         assert.deepEqual(p.problems, []);
@@ -6462,7 +6463,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const p = await browser.load(entry + '?open_artifacts_bench=1', { ready });
       try {
         assert.ok(await p.waitFor("document.querySelector('#wb-video [data-video-play]')", 10000));
-        const at = await p.evaluate(`(() => { const r = document.querySelector('#wb-video').getBoundingClientRect(); return [r.x + r.width * 0.85, r.y + r.height * 0.8]; })()`);
+        const at = await stillAt(p, `(() => { const r = document.querySelector('#wb-video').getBoundingClientRect(); return [r.x + r.width * 0.85, r.y + r.height * 0.8]; })()`);
         await p.click(...at);
         assert.ok(await p.waitFor(`JSON.stringify(window.__openArtifactsWhiteboard.state().selection) === '["video"]'`, 5000), 'the video is selected');
         const button = label => `document.querySelector('button[aria-label="${label}"]')`;
@@ -6497,7 +6498,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       return browser.load(boardUrl + '?open_artifacts_bench=1', { ready });
     };
     const selectBox = async (p, id) => {
-      const spot = await p.evaluate(`(() => { const r = document.querySelector('#wb-${id}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + 12]; })()`);
+      const spot = await stillAt(p, `(() => { const r = document.querySelector('#wb-${id}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + 12]; })()`);
       await p.click(...spot);
       assert.ok(await p.waitFor(`JSON.stringify(window.__openArtifactsWhiteboard.state().selection) === '["${id}"]'`, 5000), `${id} is selected`);
     };
@@ -6506,7 +6507,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await p.click(...hit);
       const button = '[data-wb-bar="selection"] button[aria-label="Line thickness"]';
       assert.ok(await p.waitFor(at(button), 5000), 'a drawing has a Line thickness button');
-      await p.click(...await p.evaluate(center(button)));
+      await clickStill(p, center(button));
       assert.ok(await p.waitFor(at(thickness), 3000), 'its popover has the field');
     };
     const typeInto = async (p, selector, text) => {
@@ -6532,7 +6533,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await selectBox(p, 'box');
         assert.ok(await p.waitFor(at(bar + ' [data-wb-lines="whole-lines-underline"]')));
         assert.deepEqual(await p.evaluate(measure), [36, ['Kind', 40, 1, 0], ['List', 40, 1, 0], ['Alignment', 40, 1, 0]]);
-        await p.click(...await p.evaluate(center(bar + ' button[aria-label^="Kind:"] [data-caret]')));
+        await clickStill(p, center(bar + ' button[aria-label^="Kind:"] [data-caret]'));
         assert.ok(await p.waitFor(at('[role=dialog][aria-label="Kind"]')), 'the caret is part of the kind button');
         await p.press('Escape');
         await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -6582,11 +6583,11 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const said = "document.querySelector('.wb-announcer')?.textContent";
       try {
         await selectBox(p, 'box');
-        await p.click(...await p.evaluate(center(styleName)));
+        await clickStill(p, center(styleName));
         assert.ok(await p.waitFor(at('[data-custom-size]'), 3000), 'the panel ends in a Custom row');
         assert.equal(await p.evaluate(`${at('[data-custom-size]')}.getAttribute('aria-label')`), 'Custom: 31', 'it shows the custom size');
         assert.equal(await p.evaluate(`Boolean(${at('input[aria-label="Custom text size"]')})`), false, 'with no field of its own on a desktop');
-        await p.click(...await p.evaluate(center('[data-custom-size]')));
+        await clickStill(p, center('[data-custom-size]'));
         assert.ok(await p.waitFor(`document.activeElement === ${at(search)}`, 3000), 'the row opens "Type a size" with the focus in its search');
         const offered = await p.evaluate(choices);
         assert.equal(offered[0], '10', 'common sizes from the smallest');
@@ -6624,7 +6625,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
         assert.ok(await p.waitFor(`matchMedia('(pointer: coarse)').matches`, 3000), 'the page sees a touch screen');
         await selectBox(p, 'box');
-        await p.click(...await p.evaluate(center(styleName)));
+        await clickStill(p, center(styleName));
         assert.ok(await p.waitFor(at(custom), 3000), 'the Custom row holds a number field');
         assert.equal(await p.evaluate(`Boolean(${at('[data-custom-size]')})`), false);
         await typeInto(p, custom, '500');
@@ -6685,12 +6686,12 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const pages = () => JSON.parse(fs.readFileSync(path.join(board, 'db/board/pages.json'))).pages;
       const p = await openBoard(board);
       try {
-        await p.click(...await p.evaluate(center('[data-wb-pages-button]')));
+        await clickStill(p, center('[data-wb-pages-button]'));
         assert.ok(await p.waitFor(at('[data-wb-page-row="p2"] [data-wb-page-name]'), 3000));
         await p.hover(...await p.evaluate(center('[data-wb-page-row="p2"]')));
-        await p.click(...await p.evaluate(center('[data-wb-page-row="p2"] [data-wb-page-menu]')));
+        await clickStill(p, center('[data-wb-page-row="p2"] [data-wb-page-menu]'));
         assert.ok(await p.waitFor(`[...document.querySelectorAll('[role=menuitem]')].some(item => item.textContent.trim() === 'Rename page')`, 3000), 'the row menu offers Rename page');
-        await p.click(...await p.evaluate(`(() => { const r = [...document.querySelectorAll('[role=menuitem]')].find(item => item.textContent.trim() === 'Rename page').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
+        await clickStill(p, `(() => { const r = [...document.querySelectorAll('[role=menuitem]')].find(item => item.textContent.trim() === 'Rename page').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         assert.ok(await p.waitFor(`document.activeElement?.matches('[data-wb-page-rename]')`, 3000), 'Rename starts naming the page');
         await p.evaluate(`document.activeElement.select()`);
         await p.type('Plans');
@@ -6743,7 +6744,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       if (!await p.evaluate(`!!${at('.wb-surface.wb-commenting')}`)) await commentMode(p);
     };
     const commentMode = async p => {
-      await p.click(...await p.evaluate(center('button[aria-label=Comment]')));
+      await clickStill(p, center('button[aria-label=Comment]'));
       assert.ok(await p.waitFor(`!!${at('.wb-surface.wb-commenting')}`, 3000), 'comment mode is on');
     };
     const cursorOf = selector => `getComputedStyle(${at(selector)}).cursor`;
@@ -6779,7 +6780,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         const bubble = await p.evaluate(cursorOf('.wb-surface'));
         assert.match(bubble, /^url\("data:image\/svg\+xml,.+"\) 2 26, crosshair$/, 'the pointer is not the comment bubble');
         assert.match(decodeURIComponent(bubble), /fill="#[0-9a-f]{6}" stroke="#fff"/i, 'the bubble is not filled with a color');
-        await p.click(...await p.evaluate(center(note)));
+        await clickStill(p, center(note));
         assert.ok(await p.waitFor(`${layer}?.textContent.includes('\u201con Friday\u201d')`, 5000), 'the comment box does not name the words');
         // After the click the plain arrow shows, so the pointer does not cover the comment box; moving off brings the bubble back.
         assert.ok(await p.waitFor(`${cursorOf(note)} === 'default'`, 3000), `the pointer stays ${await p.evaluate(cursorOf(note))}`);
@@ -6792,7 +6793,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
 
         // A click on a table cell comments on that cell.
         await closeCard(p);
-        await p.click(...await p.evaluate(center('[data-wb-row="r2"][data-wb-col="c2"]')));
+        await clickStill(p, center('[data-wb-row="r2"][data-wb-col="c2"]'));
         assert.ok(await p.waitFor(`${layer}?.textContent.includes('Table, row 2, column 2')`, 5000), 'the comment box does not name the cell');
         const cell = await post(p, board, 'About this cell', 'the cell');
         assert.equal(cell.detail, 'selected: elements/t1 table; cell: r2/c2');
@@ -6800,15 +6801,15 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         // Comment in the menu of two selected items: named for how many, the agent reads both.
         await closeCard(p);
         // The annotation tools' Close ends comment mode (the board's tools make way for them in it).
-        await p.click(...await p.evaluate(`(() => { const r = document.querySelector('[data-annotate-toolbar]').shadowRoot.querySelector('button[aria-label=Close]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
+        await clickStill(p, `(() => { const r = document.querySelector('[data-annotate-toolbar]').shadowRoot.querySelector('button[aria-label=Close]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         assert.ok(await p.waitFor(`!${at('.wb-surface.wb-commenting')}`, 3000), 'comment mode stays on');
-        await p.click(...await p.evaluate(center(note)));
-        await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="box"]')), { shift: true });
+        await clickStill(p, center(note));
+        await clickStill(p, center('.wb-elements [data-wb-id="box"]'), { shift: true });
         assert.ok(await p.waitFor("window.__openArtifactsWhiteboard.state().selection?.length === 2", 3000), `the selection is ${JSON.stringify(await p.evaluate('window.__openArtifactsWhiteboard.state().selection'))}`);
         await p.rightClick(...await p.evaluate(center(note)));
         const menuRow = "[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.trim() === 'Comment')";
         assert.ok(await p.waitFor(menuRow, 3000), 'the menu offers Comment');
-        await p.click(...await p.evaluate(`(() => { const r = ${menuRow}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
+        await clickStill(p, `(() => { const r = ${menuRow}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         assert.ok(await p.waitFor(`${layer}?.textContent.includes('2 items')`, 5000), 'the comment box does not say how many items');
         const both = await post(p, board, 'About these two', 'two items');
         assert.equal(both.label, '2 items');
@@ -6958,7 +6959,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const p = await fresh();
       const note = `document.querySelector('[data-wb-id="n1"] [contenteditable="true"]')`;
       try {
-        await p.clickTimes(...await p.evaluate(`(() => { const r = document.querySelector('[data-wb-id="n1"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`), 2);
+        await p.clickTimes(...await stillAt(p, `(() => { const r = document.querySelector('[data-wb-id="n1"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`), 2);
         assert.ok(await p.waitFor(`document.activeElement === ${note}`, 3000), 'the note is typed in');
         await p.press('End');
         await p.type(' one');
@@ -7245,7 +7246,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const open = () => browser.load(entry + '?open_artifacts_bench=1', { ready });
     /** Selects `id` and deletes it, so a two-finger tap has something to undo. */
     const deleteOne = async (p, id) => {
-      const spot = await p.evaluate(`(() => { const r = document.querySelector('#wb-${id}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + 12]; })()`);
+      const spot = await stillAt(p, `(() => { const r = document.querySelector('#wb-${id}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + 12]; })()`);
       await p.click(...spot);
       assert.ok(await p.waitFor(`${selection} === '["${id}"]'`, 5000), `${id} is not selected`);
       await p.press('Backspace');
@@ -7347,7 +7348,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         bar = await pill(p);
         assert.ok(await p.waitFor(`Math.abs(${at(asked)}.getBoundingClientRect().top - ${bar.bottom + 12}) <= 1`, 3000), 'the note stays down after the find bar closed');
 
-        await p.click(...await p.evaluate(`(() => { const r = ${at(asked + ' button')}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
+        await clickStill(p, `(() => { const r = ${at(asked + ' button')}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         assert.ok(await p.waitFor(`!!${at('.wb-follow .wb-follow-tab')} && !${at(asked)}`, 5000), 'Follow on the note does not follow');
         assert.deepEqual(p.problems, []);
       } finally { await p.close(); }
@@ -7610,7 +7611,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       return p;
     };
     const pick = async (p, id) => {
-      await p.click(...await p.evaluate(center(at(id))));
+      await clickStill(p, center(at(id)));
       assert.ok(await p.waitFor(`${bench}.state().selection.join() === ${JSON.stringify(id)}`, 3000), `${id} is not selected`);
       await p.evaluate(`${surface}.focus()`);
     };
@@ -7661,8 +7662,8 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         // Arrows held at both ends turn with nothing said (one lone arrow takes the keys for its route); with a section, only the section is named.
         await p.press('Escape');
         const middle = id => `(() => { const path = document.querySelector('#wb-${id} .wb-hit'); const at = path.getPointAtLength(path.getTotalLength() / 2); const m = path.getScreenCTM(); return [at.x * m.a + at.y * m.c + m.e, at.x * m.b + at.y * m.d + m.f]; })()`;
-        await p.click(...await p.evaluate(middle('a1')));
-        await p.click(...await p.evaluate(middle('a2')), { shift: true });
+        await clickStill(p, middle('a1'));
+        await clickStill(p, middle('a2'), { shift: true });
         assert.ok(await p.waitFor(`${bench}.state().selection.slice().sort().join() === 'a1,a2'`, 3000), `the arrows are selected: ${await p.evaluate(`${bench}.state().selection.join()`)}`);
         await p.evaluate(`${surface}.focus()`);
         await new Promise(resolve => setTimeout(resolve, 400));
@@ -7670,7 +7671,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await p.press('ArrowRight', { alt: true });
         await new Promise(resolve => setTimeout(resolve, 600));
         assert.deepEqual(await p.evaluate(`window.__said.slice(${before})`), [], 'turning only held arrows said something');
-        await p.click(...await p.evaluate(center(`${at('s1')}.querySelector('.wb-container-title-text')`)), { shift: true });
+        await clickStill(p, center(`${at('s1')}.querySelector('.wb-container-title-text')`), { shift: true });
         assert.ok(await p.waitFor(`${bench}.state().selection.slice().sort().join() === 'a1,a2,s1'`, 3000), `the arrows and the section are selected: ${await p.evaluate(`${bench}.state().selection.join()`)}`);
         await p.evaluate(`${surface}.focus()`);
         await p.press('ArrowRight', { alt: true });
@@ -7741,6 +7742,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       };
       try {
         assert.ok(await until(() => fs.existsSync(path.join(board, '_agent', 'waiting')), 10000), 'wait wrote no heartbeat');
+        await agentListens(p);
         const [px, py] = await p.evaluate(center(at('pic')));
         await open([px, py + 200]);
         assert.equal(await p.evaluate(`${line}.placeholder`), 'Point at something and ask');
@@ -7754,7 +7756,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await p.press('Escape');
         assert.ok(await p.waitFor(`!${line}`, 3000), 'Escape closes the line');
 
-        await p.click(...await p.evaluate(center(at('n1'))));
+        await clickStill(p, center(at('n1')));
         await p.click(px, py, { shift: true });
         assert.ok(await p.waitFor(`${bench}.state().selection.slice().sort().join() === 'n1,pic'`, 3000), 'the note and the picture are selected');
         await open([px, py + 200]);
@@ -7967,13 +7969,13 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
 
         const handle = "document.querySelector('.wb-arrow-leg')";
         assert.ok(await p.waitFor(handle, 3000), 'the curved arrow has a handle at its middle');
-        const start = await p.evaluate(`(() => { const r = ${handle}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+        const start = await stillAt(p, `(() => { const r = ${handle}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         await drag(p, start, [start[0], start[1] + 60]);
         assert.ok(await until(() => Math.abs(saved('bent').bow - 0.42) <= 0.02), `the middle follows the handle: ${saved('bent').bow}`);
         assert.ok(await p.waitFor(said('Arrow route moved'), 3000));
 
         assert.ok(await p.waitFor(handle, 3000));
-        const back = await p.evaluate(`(() => { const r = ${handle}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+        const back = await stillAt(p, `(() => { const r = ${handle}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         await drag(p, back, [back[0], back[1] - 61]);
         assert.ok(await until(() => saved('bent').bow === 0), `near the line it snaps straight: ${saved('bent').bow}`);
 
@@ -8107,7 +8109,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     it('describes typing in a note by its keys and the minutes of the shared timer by where focus goes', async () => {
       const p = await fresh({ 'letter-keys': '0' });
       try {
-        await p.click(...await p.evaluate(center(at('n1'))));
+        await clickStill(p, center(at('n1')));
         assert.ok(await p.waitFor(`${bench}.state().selection.join() === 'n1'`, 3000));
         await p.evaluate(`${surface}.focus()`);
         await p.press('Enter');
@@ -8173,7 +8175,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await p.waitFor(`window.__said.at(-1) === 'Comment mode off'`, 3000), `picking a tool said ${await p.evaluate(saidSoFar)}`);
         await p.press('v');
 
-        await p.click(...await p.evaluate(center(at('sk'))));
+        await clickStill(p, center(at('sk')));
         assert.ok(await p.waitFor(`${bench}.state().selection.join() === 'sk'`, 3000));
         await p.evaluate(`${surface}.focus()`);
         await p.press('Enter');
@@ -8236,6 +8238,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const p = await fresh({ 'letter-keys': '0', 'line-asks': '0' });
       try {
         assert.ok(await until(() => fs.existsSync(path.join(board, '_agent', 'waiting')), 10000), 'wait wrote no heartbeat');
+        await agentListens(p);
         await p.hover(...await p.evaluate(center(at('n1'))));
         await p.evaluate(`${surface}.focus()`);
         await p.press('/');
@@ -8514,7 +8517,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const align = `document.querySelector('[data-wb-bar="selection"] button[aria-label="Align items"]')`;
       const open = `!!document.querySelector('[role=group][aria-label="Align items"]')`;
       for (let tries = 0; tries < 5 && !await p.evaluate(open); tries++) {
-        await p.click(...await p.evaluate(center(align)));
+        await clickStill(p, center(align));
         await p.waitFor(open, 600);
       }
       assert.ok(await p.evaluate(open), 'Align items does not open');
@@ -8600,7 +8603,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await until(() => storedAll().length === before, 5000), 'the added note is not undone');
         // A press on an item takes the keyboard off the stop and onto the board.
         await p.evaluate(`${stop}.focus(); 1`);
-        await p.click(...await p.evaluate(center(at('n1'))));
+        await clickStill(p, center(at('n1')));
         assert.ok(await p.waitFor(`${selection} === 'n1' && document.activeElement === ${surface}`, 3000), `after the press the keyboard is on ${await p.evaluate('document.activeElement?.id || document.activeElement?.className')}`);
         assert.deepEqual(p.problems, []);
       } finally { await p.close(); }
@@ -8609,21 +8612,21 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     it('spreads three or more items at equal gaps from Align items', { timeout: 60000 }, async () => {
       const p = await fresh();
       try {
-        await p.click(...await p.evaluate(center(at('n1'))));
-        await p.click(...await p.evaluate(center(at('n2'))), { shift: true });
+        await clickStill(p, center(at('n1')));
+        await clickStill(p, center(at('n2')), { shift: true });
         assert.ok(await p.waitFor(`${selection} === 'n1,n2'`, 3000), `two notes: ${await p.evaluate(selection)}`);
         await openAlign(p);
         assert.equal(await p.evaluate(`!!document.querySelector('[data-distribute]')`), false, 'two items offer a spread');
         await p.press('Escape');
 
-        await p.click(...await p.evaluate(center(at('n3'))), { shift: true });
+        await clickStill(p, center(at('n3')), { shift: true });
         assert.ok(await p.waitFor(`${selection} === 'n1,n2,n3'`, 3000), `three notes: ${await p.evaluate(selection)}`);
         await openAlign(p);
         const across = `document.querySelector('[data-distribute="x"]')`;
         assert.ok(await p.waitFor(across, 3000), 'three items offer no spread');
         assert.equal(await p.evaluate(`${across}.getAttribute('aria-label')`), 'Distribute horizontally');
         assert.equal(await p.evaluate(`document.querySelector('[data-distribute="y"]')?.getAttribute('aria-label')`), 'Distribute vertically');
-        await p.click(...await p.evaluate(center(across)));
+        await clickStill(p, center(across));
         assert.ok(await until(() => stored('n2').x === 450, 5000), `the middle note sits between: ${stored('n2').x}`);
         assert.equal(stored('n1').x, 0);
         assert.equal(stored('n3').x, 900);
@@ -8645,14 +8648,14 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const p = await fresh();
       const label = `document.querySelector('[data-wb-pages-button]')?.getAttribute('aria-label')`;
       try {
-        await p.click(...await p.evaluate(center(`document.querySelector('[data-wb-pages-button]')`)));
+        await clickStill(p, center(`document.querySelector('[data-wb-pages-button]')`));
         assert.ok(await p.waitFor(`!!document.querySelector('[data-wb-page-row="p1"] [data-wb-page-menu]')`, 3000));
         await p.evaluate(`document.querySelector('[data-wb-page-row="p1"] [data-wb-page-menu]').click(); 1`);
         assert.ok(await p.waitFor(menuRow('Duplicate page'), 3000), `the row menu: ${await p.evaluate(`JSON.stringify(${menuRows})`)}`);
         const rows = await p.evaluate(menuRows);
         assert.deepEqual(rows.slice(0, 3), ['Rename page', 'Duplicate page', 'Copy link to page'], rows.join(', '));
         assert.equal(rows.at(-1), 'Delete page', rows.join(', '));
-        await p.click(...await p.evaluate(center(menuRow('Duplicate page'))));
+        await clickStill(p, center(menuRow('Duplicate page')));
         assert.ok(await p.waitFor(`${label} === '3 pages, One copy'`, 5000), `the copy is not open: ${await p.evaluate(label)}`);
         assert.ok(await p.waitFor(said('Page \u201cOne\u201d duplicated'), 3000));
         const copy = () => Object.entries(pages()).find(([, page]) => page.name === 'One copy' && !page.gone);
@@ -8678,9 +8681,9 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         const comment = `document.querySelector('button[aria-label=Comment]')`;
         // In comment mode the annotation tools stand in the board tools' place: their Close ends it.
         const close = `document.querySelector('[data-annotate-toolbar]')?.shadowRoot?.querySelector('button[aria-label=Close]')`;
-        await p.click(...await p.evaluate(center(comment)));
+        await clickStill(p, center(comment));
         assert.ok(await p.waitFor(`!!document.querySelector('.wb-surface.wb-commenting')`, 3000), 'comment mode is on');
-        await p.click(...await p.evaluate(center(at('n3'))));
+        await clickStill(p, center(at('n3')));
         const layer = "document.querySelector('[data-comment-layer]')?.shadowRoot";
         assert.ok(await p.waitFor(`${layer}?.activeElement?.matches('textarea')`, 5000), 'the comment box opens');
         await p.type('Pin stays put');
@@ -8688,7 +8691,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await until(() => threads().some(thread => thread.messages[0]?.text === 'Pin stays put'), 10000), 'the comment is not saved');
         await p.press('Escape');
         assert.ok(await p.waitFor(`!${layer}?.querySelector('[data-comment-card]')`, 5000), 'the card stays open');
-        await p.click(...await p.evaluate(center(close)));
+        await clickStill(p, center(close));
         assert.ok(await p.waitFor(`!document.querySelector('.wb-surface.wb-commenting') && ${pins} === 1`, 5000), `the pin shows: ${await p.evaluate(pins)}`);
 
         await p.evaluate(`localStorage.setItem(${key}, '1'); 1`);
@@ -8697,9 +8700,9 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
           assert.ok(await q.waitFor(`!!document.querySelector('[data-wb-pins-hidden]')`, 5000), 'the board does not keep the choice');
           await new Promise(resolve => setTimeout(resolve, 1000));
           assert.equal(await q.evaluate(pins), 0, 'a hidden pin shows');
-          await q.click(...await q.evaluate(center(comment)));
+          await clickStill(q, center(comment));
           assert.ok(await q.waitFor(`${pins} === 1`, 5000), 'comment mode shows every pin');
-          await q.click(...await q.evaluate(center(close)));
+          await clickStill(q, center(close));
           assert.ok(await q.waitFor(`${pins} === 0`, 5000), 'the pin hides again after comment mode');
           await q.evaluate(`localStorage.removeItem(${key}); 1`);
           assert.deepEqual(q.problems, []);
@@ -9029,7 +9032,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const zoom = 'window.__openArtifactsWhiteboard.state().camera.zoom';
     const stored = () => fs.readdirSync(path.join(board, 'db/elements')).filter(name => name.endsWith('.json') && !name.startsWith('.')).map(name => ({ id: name.replace(/\.json$/, ''), ...JSON.parse(fs.readFileSync(path.join(board, 'db/elements', name), 'utf8')) }));
     const strokes = () => stored().filter(el => el.type === 'stroke');
-    const centre = (p, expression) => p.evaluate(`(() => { const r = (${expression}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const centre = (p, expression) => stillAt(p, `(() => { const r = (${expression}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     const mouse = (p, type, x, y, buttons) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: 1 });
     const item = id => `document.querySelector('.wb-layer [data-wb-id="${id}"]')`;
     const mod = process.platform === 'darwin' ? { meta: true } : { ctrl: true };
@@ -9123,7 +9126,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const p = await fresh();
       try {
         await p.evaluate(`localStorage.setItem('open-artifacts-whiteboard-letter-keys', '1'); localStorage.removeItem('open-artifacts-whiteboard-pens')`);
-        assert.ok(await p.reload({ ready: `${item('s1')} !== null && window.__openArtifactsWhiteboard !== undefined`, ms: 10000 }));
+        assert.ok(await p.reload({ ready: boardShown(`${item('s1')} !== null && window.__openArtifactsWhiteboard !== undefined`), ms: 10000 }));
         await takeDraw(p);
         const before = await p.evaluate(zoom);
         const [x, y] = await centre(p, `document.querySelector('.wb-case-box')`);
@@ -9799,7 +9802,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(laid, 'the highlight drawn before');
         for (const [id, offered] of [[laid.id, true], ['s1', true], ['m1', false], ['p1', true]]) {
           await p.press('Escape');
-          const [x, y] = await p.evaluate(`(() => { const r = ${item(id)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+          const [x, y] = await stillAt(p, `(() => { const r = ${item(id)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
           await click(p, [x, y]);
           if (id === laid.id) {
             await new Promise(done => setTimeout(done, 700));
@@ -9862,7 +9865,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await p.press('Escape');
         await p.evaluate(`location.hash = '#element=n3'; 1`);
         await new Promise(done => setTimeout(done, 800));
-        const [hx, hy] = await p.evaluate(`(() => { const r = ${item(laid.id)}.getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2]; })()`);
+        const [hx, hy] = await stillAt(p, `(() => { const r = ${item(laid.id)}.getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2]; })()`);
         await p.rightClick(hx, hy);
         assert.ok(await p.waitFor(`JSON.stringify(window.__openArtifactsWhiteboard.state().selection) === ${JSON.stringify(JSON.stringify([laid.id]))}`, 3000), `a right-click is for the highlight: ${JSON.stringify(await selection(p))}`);
         await p.press('Escape');
@@ -10296,7 +10299,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const onBoard = (x, y) => p.evaluate(`(() => { const c = window.__openArtifactsWhiteboard.state().camera; const r = document.querySelector('.wb-surface').getBoundingClientRect(); return [r.left + (${x} - c.x) * c.zoom, r.top + (${y} - c.y) * c.zoom]; })()`);
     /** A window point on the board. */
     const toBoard = ([x, y]) => p.evaluate(`(() => { const c = window.__openArtifactsWhiteboard.state().camera; const r = document.querySelector('.wb-surface').getBoundingClientRect(); return [(${x} - r.left) / c.zoom + c.x, (${y} - r.top) / c.zoom + c.y]; })()`);
-    const centre = el => p.evaluate(`(() => { const r = (${el}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    const centre = el => stillAt(p, `(() => { const r = (${el}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
     const clickOn = async el => {
       assert.ok(await p.waitFor(`!!(${el})`, 4000), `nothing to click: ${el.slice(0, 160)}`);
       // Where it rests (a bar may still be sliding into place).
@@ -10618,14 +10621,14 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.equal(boxThread.label, 'Shape "Box"');
       // Someone moves the box 400 right in its file while the thread is open: the marks go with it.
       fs.writeFileSync(path.join(board, 'db/elements/box.json'), JSON.stringify({ ...elements.box, x: 800 }));
-      assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0]?.x === 800`, 8000), 'the move did not reach the page');
+      assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0]?.x === 800`, OUTSIDE_WRITE_MS), 'the move did not reach the page');
       assert.ok(await until(() => inkAt(790, 250), 4000), 'the marks did not follow the box');
       assert.equal(await inkAt(390, 250), false);
       await closeCard();
       // Gone: a faded pin where the marks were opens a card with the picture as it was posted, and says so.
       fs.rmSync(path.join(board, 'db/elements/box.json'));
       try {
-        assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0] === null`, 8000), 'the box is still on the board');
+        assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0] === null`, OUTSIDE_WRITE_MS), 'the box is still on the board');
         await clickOn(pin(boxThread.n));
         assert.ok(await p.waitFor(`${deep('[data-annotation-picture] img')}.length === 1`, 6000), 'no picture in the card');
         assert.match(await p.evaluate(`${deep('[data-annotation-picture] figcaption')}[0].textContent`), /changed/);
@@ -10634,7 +10637,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       } finally {
         fs.writeFileSync(path.join(board, 'db/elements/box.json'), JSON.stringify(elements.box));
       }
-      assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0]?.x === 400`, 8000));
+      assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0]?.x === 400`, OUTSIDE_WRITE_MS));
     });
 
     it('adds marks to a comment on an item and keeps the item as its place', async () => {

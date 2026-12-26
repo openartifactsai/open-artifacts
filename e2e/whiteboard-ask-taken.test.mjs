@@ -18,6 +18,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { createHarness } from '@openartifactsai/harness-kit';
 import { findChrome, launch } from './lib/browser.mjs';
+import { boardShown } from './lib/editor.mjs';
 import { until } from './lib/http.mjs';
 import { browserOff, removeTmp, repoRoot, skipFor, tmpDir, typePath } from './lib/target.mjs';
 
@@ -122,7 +123,7 @@ describe('a whiteboard request the owner session took from its inbox', { skip: s
     const opened = await call({ action: 'open', url: made.url });
     const page = await ctx.browser.load(opened.view_url, { ready: "document.querySelector('iframe')" });
     try {
-      assert.ok(await until(async () => (await onBoard(page, `Boolean(document.querySelector('[aria-label="Board tools"]'))`)) === true, 30000), 'the board did not open');
+      assert.ok(await until(async () => (await onBoard(page, `Boolean(${boardShown('document.querySelector(\'[aria-label="Board tools"]\')')})`)) === true, 30000), 'the board did not open');
       await clickOnBoard(page, `[...document.querySelectorAll('button')].find(b => /^Ask /.test(b.textContent.trim()))`, 'the Ask button');
       const field = `document.querySelector('textarea[aria-label^="Request for"]')`;
       assert.ok(await until(async () => (await onBoard(page, `Boolean(${field} && !${field}.disabled)`)) === true, 15000), 'the Ask panel did not open');

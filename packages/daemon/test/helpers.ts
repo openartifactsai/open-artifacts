@@ -3,7 +3,7 @@
  * user or installed types, a short wake merge window and no idle exit.
  */
 
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { agentVariables } from '../src/agent-session.ts';
@@ -72,8 +72,11 @@ delete process.env.OPEN_ARTIFACTS_HOME_DIR;
 // start stand for a person's own terminal, where the publishing guard (`agent-session.ts`) lets everything through.
 for (const variable of agentVariables([resolve(import.meta.dirname, '..', 'harnesses')]).keys()) delete process.env[variable];
 
-/** Polls `check` until it returns a truthy value or the time runs out. */
-export async function until<T>(check: () => T | Promise<T>, timeoutMs = 3000): Promise<NonNullable<T>> {
+/**
+ * Polls `check` until it returns a truthy value or the time runs out. The time is for a busy computer, not a measure of
+ * ours: macOS can take seconds to report a changed file.
+ */
+export async function until<T>(check: () => T | Promise<T>, timeoutMs = 10_000): Promise<NonNullable<T>> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await check();
@@ -81,6 +84,22 @@ export async function until<T>(check: () => T | Promise<T>, timeoutMs = 3000): P
     if (Date.now() > deadline) throw new Error('timed out waiting');
     await new Promise((done) => setTimeout(done, 20));
   }
+}
+
+/**
+ * {@link until} for what a watched folder has to report: writes a new file into `dir` every second meanwhile, as macOS
+ * may drop the one event a change makes, and nothing else would tell of it.
+ */
+export async function untilWatched<T>(dir: string, check: () => T | Promise<T>, timeoutMs = 20_000): Promise<NonNullable<T>> {
+  let at = Date.now();
+  let n = 0;
+  return until(() => {
+    if (Date.now() - at >= 1000) {
+      at = Date.now();
+      writeFileSync(join(dir, `.touched-${n++}`), '');
+    }
+    return check();
+  }, timeoutMs);
 }
 
 /**

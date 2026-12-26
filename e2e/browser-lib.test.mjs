@@ -192,6 +192,12 @@ describe('the Chrome harness presses on what the tab drew', { skip }, () => {
     const [outer, inner] = await Promise.all([page.evaluate('window.pressed'), page.evaluateAll("location.pathname === '/inner' ? window.pressed : undefined")]);
     return { outer, inner: inner.find(v => v !== undefined) };
   };
+  /** What was pressed once `all` presses have arrived, wherever they went: a frame of its own process counts its own a moment later. */
+  const arrived = async (page, all) => {
+    let now = await pressed(page);
+    for (const end = Date.now() + 5000; now.outer + now.inner < all && Date.now() < end; now = await pressed(page)) await sleep(30);
+    return now;
+  };
 
   it('a press on an overlay added over an out-of-process frame reaches the overlay, every time', T, async () => {
     const page = await open();
@@ -201,8 +207,7 @@ describe('the Chrome harness presses on what the tab drew', { skip }, () => {
         await page.click(20, 20);
         await page.evaluate('cover()');
         await page.click(250, 200);
-        await sleep(30);
-        assert.deepEqual(await pressed(page), { outer: i, inner: i }, `press ${i}: the first went to the frame, the second to the overlay`);
+        assert.deepEqual(await arrived(page, 2 * i), { outer: i, inner: i }, `press ${i}: the first went to the frame, the second to the overlay`);
       }
       assert.deepEqual(page.problems, []);
     } finally {
@@ -217,8 +222,7 @@ describe('the Chrome harness presses on what the tab drew', { skip }, () => {
         await page.evaluate('uncover()');
         await page.click(20, 20);
         await page.click(...(await page.evaluate('slide()')));
-        await sleep(30);
-        assert.deepEqual(await pressed(page), { outer: i, inner: i }, `press ${i}: the first went to the frame, the second to the overlay`);
+        assert.deepEqual(await arrived(page, 2 * i), { outer: i, inner: i }, `press ${i}: the first went to the frame, the second to the overlay`);
       }
       assert.deepEqual(page.problems, []);
     } finally {
@@ -234,8 +238,7 @@ describe('the Chrome harness presses on what the tab drew', { skip }, () => {
         await other.click(20, 20);
         await page.cdp('Page.bringToFront', {});
         await page.click(250, 200);
-        await sleep(30);
-        assert.equal((await pressed(page)).inner, i, `press ${i} reached the frame`);
+        assert.equal((await arrived(page, i)).inner, i, `press ${i} reached the frame`);
       }
       assert.deepEqual([page.problems, other.problems], [[], []]);
     } finally {

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { it } from 'node:test';
 import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { byText, clickOn, centerOf } from './lib/host-page.mjs';
+import { CARET_SET } from './lib/editor.mjs';
 import { until } from './lib/http.mjs';
 import { browserOff, removeTmp, repoRoot, tmpDir, typePath } from './lib/target.mjs';
 
@@ -120,7 +121,7 @@ it('Docs reviews the tab, shows variants only to the owner and keeps a chosen ed
   const selection = () =>
     read(
       page,
-      `(() => { const p = ${paragraph}; p.closest('.doc-text').focus(); const range = document.createRange(); range.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(range); return s.toString(); })()`,
+      `(() => { const p = ${paragraph}; p.closest('.doc-text').focus(); const range = document.createRange(); range.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(range); ${CARET_SET}; return s.toString(); })()`,
     );
   const review = async label => {
     await click(page, `document.querySelector('[data-testid="doc-foot-more"]')`);

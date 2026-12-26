@@ -11,6 +11,8 @@
  * writes the file, and none of them loses another's record.
  */
 
+import { readFileSync } from 'node:fs';
+import { whenFree } from '@openartifactsai/protocol';
 import { withFileLock } from '../file-lock.ts';
 import { agentInstallsOf, writeJson } from '../paths.ts';
 import type { AgentMethod, SkillInstall } from './contract.ts';
@@ -52,8 +54,30 @@ export interface Ledger {
 }
 
 /** The ledger (an empty one when there is none). */
-export function readLedger(ctx: AgentsContext): Ledger {
-  const value = record(readJsonFile(agentInstallsOf(ctx.home)));
+export const readLedger = (ctx: AgentsContext): Ledger => ledgerOf(readJsonFile(agentInstallsOf(ctx.home)));
+
+/**
+ * The ledger to change. A file that refuses to be read is no empty one (what is written over it would lose every other
+ * record): it is read again while another program holds it, and then the change fails.
+ */
+function ledgerToChange(file: string): Ledger {
+  const source = whenFree(() => {
+    try {
+      return readFileSync(file, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+      throw error;
+    }
+  });
+  try {
+    return ledgerOf(JSON.parse(source));
+  } catch {
+    return ledgerOf(null);
+  }
+}
+
+function ledgerOf(json: unknown): Ledger {
+  const value = record(json);
   const apps: Record<string, LedgerApp> = {};
   for (const [id, entry] of Object.entries(record(value?.apps) ?? {})) {
     const app = record(entry);
@@ -91,10 +115,11 @@ export function readLedger(ctx: AgentsContext): Ledger {
 
 /** Changes the ledger and writes it, holding its lock. */
 export function updateLedger(ctx: AgentsContext, change: (ledger: Ledger) => void): void {
-  withLedgerLock(agentInstallsOf(ctx.home), () => {
-    const ledger = readLedger(ctx);
+  const file = agentInstallsOf(ctx.home);
+  withLedgerLock(file, () => {
+    const ledger = ledgerToChange(file);
     change(ledger);
-    writeJson(agentInstallsOf(ctx.home), ledger);
+    whenFree(() => writeJson(file, ledger));
   });
 }
 

@@ -337,22 +337,33 @@ test('uploads under _blobs/ travel both ways', async () => {
   assert.equal(host.writes.some((w) => w.path === there), false, 'the pull is not pushed back');
 });
 
-test('a write made while the watch is armed is pushed by the catch-up sync, with no rescan timer', async () => {
-  const id = await create('Arming card');
+test('a write made while the watch is armed is pushed by the catch-up sync, with no rescan timer', async (t) => {
   const rescan = process.env.OPEN_ARTIFACTS_LINK_RESCAN_MS;
   process.env.OPEN_ARTIFACTS_LINK_RESCAN_MS = '0';
   try {
-    await publish(id);
-    // The watch hears nothing, as when the write lands before the OS armed it.
-    type Armed = { watcher: FSWatcher | null; running: Promise<void> | null; lastSyncAt: string | null };
-    const state = (daemon.link as unknown as { syncs: Map<string, Armed> }).syncs.get(id)!;
-    state.watcher?.close();
-    state.watcher = null;
-    // Let the first sync and the host's echo of it finish, so only a catch-up sync can still find the write.
-    await until(() => state.lastSyncAt !== null && state.running === null, 4000);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    writeFileSync(join(rootOf(id), 'early.txt'), 'written as the watch started');
-    await until(() => host.text(id, 'early.txt') === 'written as the watch started', 4000);
+    // The last catch-up sync is 1.5 s after the watch starts. A write later than that proves nothing, so a computer that
+    // was too busy to write in time does it again with another artifact.
+    for (let tries = 0; tries < 5; tries++) {
+      const id = await create(`Arming card ${tries}`);
+      const from = Date.now();
+      await publish(id);
+      // The watch hears nothing, as when the write lands before the OS armed it. Not closed: that can take seconds on macOS.
+      type Armed = { watcher: FSWatcher | null; running: Promise<void> | null; lastSyncAt: string | null };
+      const state = (daemon.link as unknown as { syncs: Map<string, Armed> }).syncs.get(id)!;
+      state.watcher?.removeAllListeners('change');
+      // Let the first sync and the host's echo of it finish, so only a catch-up sync can still find the write.
+      await until(() => state.lastSyncAt !== null && state.running === null);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      writeFileSync(join(rootOf(id), 'early.txt'), 'written as the watch started');
+      const took = Date.now() - from;
+      if (took >= 1_500) {
+        t.diagnostic(`written after ${took} ms, too late to tell`);
+        continue;
+      }
+      await until(() => host.text(id, 'early.txt') === 'written as the watch started');
+      return;
+    }
+    assert.fail('no write came before the last catch-up sync');
   } finally {
     if (rescan === undefined) delete process.env.OPEN_ARTIFACTS_LINK_RESCAN_MS;
     else process.env.OPEN_ARTIFACTS_LINK_RESCAN_MS = rescan;

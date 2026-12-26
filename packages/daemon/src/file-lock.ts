@@ -5,6 +5,7 @@
 
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { isRefusal, whenFree } from '@openartifactsai/protocol';
 
 /** How long a change waits for another's (they take milliseconds), and when a lock is left over from a crash. */
 const LOCK_WAIT_MS = 10_000;
@@ -53,20 +54,24 @@ export function withFileLock<T>(file: string, run: () => T, waitMs = LOCK_WAIT_M
       closeSync(fd);
       break;
     } catch (error) {
-      // EPERM on Windows: the lock is being removed while another process still reads it (a file pending deletion).
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== 'EEXIST' && !(code === 'EPERM' && process.platform === 'win32')) throw error;
+      // Refused on Windows: the lock is being removed while another process still reads it (a file pending deletion), or
+      // another program looks at it. One that lasts past the wait is a folder that takes no file.
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && (process.platform !== 'win32' || !isRefusal(error) || Date.now() > deadline)) throw error;
       // A lock nobody holds any more, or one held past all reason, is taken over: only when it is still the very lock
       // found so (same pid, same time). Its holder may have let it go and ended meanwhile, and another change taken
       // the lock again: removing that one would let two changes write at once (seen on Windows, actions side by side).
       const seen = lockStamp(lock);
-      if (seen !== null && (staleLock(lock) || Date.now() > deadline) && lockStamp(lock) === seen) rmSync(lock, { force: true });
+      if (seen !== null && (staleLock(lock) || Date.now() > deadline) && lockStamp(lock) === seen) whenFree(() => rmSync(lock, { force: true }));
       else pause(20);
     }
   }
   try {
     return run();
   } finally {
-    rmSync(lock, { force: true });
+    try {
+      whenFree(() => rmSync(lock, { force: true }));
+    } catch {
+      // The change is made. The next one takes the lock over once this process has ended, or after a while.
+    }
   }
 }

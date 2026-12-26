@@ -1,0 +1,2 @@
+import { createRoot } from 'react-dom/client'; import { Probe } from './Probe.tsx'; import './probe.css';
+const root = document.createElement('div'); document.body.append(root); createRoot(root).render(<Probe />);

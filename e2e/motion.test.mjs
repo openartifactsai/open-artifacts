@@ -25,7 +25,7 @@ import { findChrome, launch as launchBrowser, screenshots, useBrowserPool } from
 useBrowserPool();
 import { enableMotionTools } from './lib/motion.mjs';
 import { cli } from './lib/cli.mjs';
-import { buttonNamed, checkCanvasPinch, clickOn, hostPage, middleOf, pinchOver, safariPinch, textIn } from './lib/editor.mjs';
+import { agentIs, buttonNamed, checkCanvasPinch, clickOn, hostPage, middleOf, pinchOver, safariPinch, textIn } from './lib/editor.mjs';
 
 // Exercise optional tools with explicit preferences in an isolated browser profile.
 const optionalTools = [
@@ -3980,7 +3980,7 @@ describe(`${TYPE} the agent's undo, held views and the grid's export`, { skip: s
     // Idle a while first: a turn that starts right after another may have begun unseen.
     await sleep(4_000);
     await write([{ op: 'set', path: 'notes/turn', data: { v: 1, n: 1 } }]);
-    await sleep(2_000);
+    await agentIs(page, true);
     await write([{ op: 'set', path: 'modules/scene-oven.js', data: { ...was, text: `${was.text}\n// the agent was here` } }]);
     assert.ok(await page.waitFor(`${toastButton('The agent changed the edit', 'Undo')}`, 40_000), 'the toast offers Undo once the turn ends');
     await shots(page, 'agent-undo-toast.png');
@@ -3994,7 +3994,7 @@ describe(`${TYPE} the agent's undo, held views and the grid's export`, { skip: s
   it('won’t redo the change while the agent is at work again, and writes nothing', { ...T, timeout: 60_000 }, async () => {
     const was = readDoc(root, 'modules/scene-oven.js');
     await write([{ op: 'set', path: 'notes/turn', data: { v: 1, n: 2 } }]);
-    await sleep(2_000);
+    await agentIs(page, true);
     await page.evaluate(`document.activeElement?.blur?.()`);
     await page.press('z', REDO);
     assert.ok(await page.waitFor(textIn('The agent is working. Try again when it’s done.'), 10_000), 'says the agent is working');

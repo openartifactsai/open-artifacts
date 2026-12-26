@@ -29,6 +29,54 @@ const T = { timeout: 90000 };
 const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /** Why a Chrome case is skipped, or false. */
+/**
+ * How long a write made beside the server (by an agent, on the disk) may take to show in a page, ms. The system tells the
+ * server of it, mostly at once but on macOS sometimes after seconds or not at all; the server reads the folder again
+ * every 10 s for those. A shorter wait tests the computer, not the page.
+ */
+export const OUTSIDE_WRITE_MS = 20_000;
+
+/**
+ * Script for a page, right after it focused a text and set the selection there: the text editor takes that selection at
+ * once. Left alone it hears of it only with the browser's own event, a moment later, and 20 ms after it got the focus it
+ * puts back the caret it knows: on a busy computer that came first, and what a test typed next went to the document's top.
+ */
+export const CARET_SET = `document.dispatchEvent(new Event('selectionchange'))`;
+
+/**
+ * Waits until a text editor that was just clicked has put its caret where it wants it, 20 ms after it got the focus: a
+ * key pressed before that moves a caret which the editor then puts back. The page's own timer keeps the order, however
+ * slow the page is.
+ */
+export const focusTaken = (page) => page.evaluateAll('new Promise((done) => setTimeout(() => done(true), 40))').catch(() => {});
+
+/** Waits until the artifact's server says `wanted` (an expression over `agent`, its word on the agent), on a stream like the page's own. */
+async function agentSays(page, wanted, failed, ms = OUTSIDE_WRITE_MS) {
+  await page.evaluate(`(() => {
+    window.__agentStream?.close();
+    window.__agentSaid = false;
+    const stream = window.__agentStream = new EventSource(new URL('_api/events', location.href));
+    stream.addEventListener('agent', (event) => { const agent = JSON.parse(event.data); window.__agentSaid = ${wanted}; });
+  })()`);
+  const heard = await page.waitFor('window.__agentSaid', ms);
+  await page.evaluate(`window.__agentStream.close()`);
+  assert.ok(heard, failed);
+  // The page's own stream says it in the same moment.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+}
+
+/**
+ * Waits until the artifact's server says that its agent is at work (`busy`), or no more. A fixed wait is no answer: how
+ * soon the server hears of a write is the system's to say, and macOS can take seconds.
+ */
+export const agentIs = (page, busy, ms) => agentSays(page, `(agent.busy === true) === ${busy}`, `the server does not say that the agent is ${busy ? 'at work' : 'done'}`, ms);
+
+/**
+ * Waits until the page knows that an agent waits for its requests. The file `_agent/waiting` is not enough: the page
+ * hears of it from the server, which looks at the folder again when a stream opens and then tells every page.
+ */
+export const agentListens = (page, ms) => agentSays(page, 'agent.available === true', 'the server does not say that an agent is waiting', ms);
+
 export const chromeSkip = () => (browserOff ? 'E2E_BROWSER=0' : findChrome() ? false : 'no Chrome found (set E2E_CHROME)');
 
 export const textIn = text => `(document.body?.innerText || '').includes(${JSON.stringify(text)})`;
@@ -72,6 +120,31 @@ export async function clickOn(page, element, what = element) {
   const at = await settledMiddleOf(page, element, what);
   await page.click(at.x, at.y);
 }
+
+/**
+ * `expression` holds and the whiteboard takes the mouse and the keys. The toolbar and the items are there before the
+ * board has settled its first view: until then a veil lies over it, and a press or a `focus()` comes to nothing.
+ */
+export const boardShown = (expression) => `((${expression}) && !document.querySelector('[data-wb-veil]'))`;
+
+/**
+ * What `expression` gives (a place, a box) once two looks 50 ms apart agree. A menu opens and a board fits its view in
+ * steps: a place read once can be another by the time of the press. What never rests is taken as it is after `ms`.
+ */
+export async function stillAt(page, expression, ms = 3000) {
+  let was;
+  let now = JSON.stringify(await page.evaluate(expression));
+  const until = Date.now() + ms;
+  do {
+    was = now;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    now = JSON.stringify(await page.evaluate(expression));
+  } while (now !== was && Date.now() < until);
+  return now === undefined ? undefined : JSON.parse(now);
+}
+
+/** Clicks the place `expression` gives (`[x, y]` in the window) once it holds still. */
+export const clickStill = async (page, expression, ...options) => page.click(...await stillAt(page, expression), ...options);
 
 /** Click the middle of `part`, a piece of `button` (both expressions): the button's own hit area may lie over it. */
 export async function clickInside(page, button, part, what = part) {

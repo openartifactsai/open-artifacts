@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { whenFree } from '@openartifactsai/protocol';
 import type { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
 import type { TableFileSlice } from '@openartifactsai/runtime/sheet-api';
 
@@ -37,7 +38,7 @@ export function writeTableFile(sheetDir: string, files: WorkspaceDirectory, snap
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, gzipSync(lines.map((line) => `${line}\n`).join('')));
-  fs.renameSync(tmp, file);
+  whenFree(() => fs.renameSync(tmp, file));
 }
 
 function tableFileBytes(sheetDir: string, files: WorkspaceDirectory, snapshotId: string): Buffer | null {

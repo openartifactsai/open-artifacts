@@ -5,7 +5,7 @@ import { after, before, describe, it } from 'node:test';
 import { findChrome, launch, useBrowserPool } from './lib/browser.mjs';
 useBrowserPool();
 import { cli } from './lib/cli.mjs';
-import { clickInside, clickOn } from './lib/editor.mjs';
+import { boardShown, clickInside, clickOn } from './lib/editor.mjs';
 import { until } from './lib/http.mjs';
 import { browserOff, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
 
@@ -45,7 +45,7 @@ describe('whiteboard handles: arrow grips, locked ratios and keys while resizing
     const { url } = await run.json(['open', board, '--type', 'whiteboard', '--json']);
     const entry = new URL(url);
     entry.searchParams.set('open_artifacts_bench', '1');
-    page = await browser.load(entry.href, { ready: query('#wb-plain') });
+    page = await browser.load(entry.href, { ready: boardShown(query('#wb-plain')) });
   });
   after(async () => {
     await page?.close();
@@ -274,7 +274,7 @@ describe('whiteboard text: clearing formatting, the font size panel and numbered
     const entry = new URL(url);
     entry.searchParams.set('open_artifacts_bench', '1');
     browser = await launch({ width: 1200, height: 800 });
-    page = await browser.load(entry.href, { ready: query('#wb-listed') });
+    page = await browser.load(entry.href, { ready: boardShown(query('#wb-listed')) });
   });
   after(async () => {
     await page?.close();
@@ -567,7 +567,7 @@ describe('whiteboard drawings: a new look over the old one, thumbnails and cropp
     const { url } = await run.json(['open', board, '--type', 'whiteboard', '--json']);
     const entry = new URL(url);
     entry.searchParams.set('open_artifacts_bench', '1');
-    page = await browser.load(entry.href, { ready: query('#wb-painted') });
+    page = await browser.load(entry.href, { ready: boardShown(query('#wb-painted')) });
   });
   after(async () => {
     await page?.close();
@@ -720,7 +720,7 @@ describe('whiteboard find bar over menus and dialogs, and the typing bar on Andr
   const inBar = name => `[...document.querySelectorAll('.wb-find-bar button')].find(el => el.textContent.trim() === ${JSON.stringify(name)})`;
   const undoReplace = `[...document.querySelectorAll('[data-toast] button')].find(el => el.textContent.trim() === 'Undo')`;
   const said = `[...document.querySelectorAll('[data-toast]')].map(el => el.innerText).join(' ')`;
-  const load = (t, options = {}) => browser.load(href, { ready: query('#wb-one'), ...options }).then(page => (t.after(() => page.close()), page));
+  const load = (t, options = {}) => browser.load(href, { ready: boardShown(query('#wb-one')), ...options }).then(page => (t.after(() => page.close()), page));
 
   it('closes an open menu first, and stays shut under a dialog', async t => {
     const page = await load(t);
@@ -861,7 +861,8 @@ describe('whiteboard places brought into view: what the agent shows, and a comme
     const folder = tmpDir('wb-places');
     write(folder, items);
     const { url } = await run.json(['open', folder, '--type', 'whiteboard', '--json']);
-    const ready = query('.wb-elements [data-wb-id="near"]');
+    const near = query('.wb-elements [data-wb-id="near"]');
+    const ready = boardShown(near);
     const page = await browser.load(url, { ready });
     let other;
     try {
@@ -875,7 +876,7 @@ describe('whiteboard places brought into view: what the agent shows, and a comme
       other = await launch({ width: 1200, height: 800 });
       const later = await other.load(url, { ready });
       await new Promise(done => setTimeout(done, 1500));
-      assert.equal(await later.evaluate(`${ready} !== null`), true, 'a page opened afterwards does not go there');
+      assert.equal(await later.evaluate(`${near} !== null`), true, 'a page opened afterwards does not go there');
       await later.close();
       assert.equal((await run.json(['show', folder, '--done'])).shows, null);
       assert.notEqual((await run.run(['show', folder, '--present'])).code, 0, 'a board has nothing to present');
@@ -948,7 +949,7 @@ describe('whiteboard resizing: beside a timer, and with a finger', { skip: skipF
     const { url } = await run.json(['open', board, '--type', 'whiteboard', '--json']);
     const entry = new URL(url);
     entry.searchParams.set('open_artifacts_bench', '1');
-    page = await browser.load(entry.href, { ready: query('#wb-clock') });
+    page = await browser.load(entry.href, { ready: boardShown(query('#wb-clock')) });
   });
   after(async () => {
     await page?.close();

@@ -14,8 +14,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, type Dirent } from 'node:fs';
 import { lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
-import { BLOB_RECORD_MEDIA_TYPES, blobFileNames, keptHashHolds, type KeptFileHash } from '@openartifactsai/protocol';
+import { readAtOnce, WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
+import { BLOB_RECORD_MEDIA_TYPES, blobFileNames, keptHashHolds, steadily, type KeptFileHash } from '@openartifactsai/protocol';
 import type { ConflictPath, FileListing, PublishBatch } from '@openartifactsai/runtime/capabilities';
 import { HttpError, extensionOf, mimeOf } from './http.ts';
 
@@ -158,7 +158,8 @@ export class ArtifactStore {
     const cached = this.hashes.get(path);
     if (keptHashHolds(cached, info.size, info.mtimeMs)) return cached!;
     const readAt = Date.now();
-    const bytes = await readFile(this.resolve(path));
+    const file = this.resolve(path);
+    const bytes = readAtOnce(file) ?? (await readFile(file));
     const entry = { sha256: sha256(bytes), size: bytes.length, mtimeMs: info.mtimeMs, readAt };
     this.hashes.set(path, entry);
     return entry;
@@ -170,7 +171,8 @@ export class ArtifactStore {
     if (problem) throw new HttpError(400, 'invalid', `Path ${JSON.stringify(path)} ${problem}.`);
     let bytes: Buffer;
     try {
-      bytes = await readFile(this.resolve(path));
+      const file = this.resolve(path);
+      bytes = readAtOnce(file) ?? (await readFile(file));
     } catch {
       throw new HttpError(404, 'not_found', `${path} does not exist.`);
     }
@@ -322,7 +324,8 @@ export async function writeAtomic(file: string, bytes: Buffer | string): Promise
   const temp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
   await writeFile(temp, bytes, { flag: 'wx' });
   try {
-    await rename(temp, file);
+    // Windows does not replace a file another program reads just now; elsewhere a refusal is an answer.
+    await (process.platform === 'win32' ? steadily(() => rename(temp, file)) : rename(temp, file));
   } catch (error) {
     await rm(temp, { force: true });
     throw error;

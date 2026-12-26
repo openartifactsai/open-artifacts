@@ -12,10 +12,12 @@
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { ARTIFACT_ID, type ConflictChoice, type ConflictKind, type ReplicaConflict } from '@openartifactsai/protocol';
+import { ARTIFACT_ID, whenFree, type ConflictChoice, type ConflictKind, type ReplicaConflict } from '@openartifactsai/protocol';
 import { etagOf } from '../link-files.ts';
 import { openArtifactsHome, writeFileAtomic, writeJson } from '../paths.ts';
 import type { ConflictWords } from './types.ts';
+
+export { whenFree };
 
 /** A conflict that waits, with the version of the path each side had when it was found. */
 export interface KeptConflict extends ReplicaConflict {
@@ -130,22 +132,6 @@ function stateOf(value: unknown): CopyState | null {
     coming,
     written: strings(value.written).filter((path) => path in coming),
   };
-}
-
-/** Codes Windows answers while another program (an indexer, a virus scanner) has the file open for a moment. */
-const HELD = new Set(['EPERM', 'EACCES', 'EBUSY']);
-const waiting = new Int32Array(new SharedArrayBuffer(4));
-
-/** Does `write`, again a few times on Windows while another program holds the file. */
-export function whenFree<T>(write: () => T): T {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return write();
-    } catch (error) {
-      if (process.platform !== 'win32' || attempt >= 6 || !HELD.has((error as NodeJS.ErrnoException)?.code ?? '')) throw error;
-      Atomics.wait(waiting, 0, 0, 15 * (attempt + 1));
-    }
-  }
 }
 
 function privateDir(dir: string): void {

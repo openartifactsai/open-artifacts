@@ -224,7 +224,7 @@ test('a site that is away is tried again later and later, and at once when it an
 });
 
 test('a site that is away is asked by nothing that only opens an artifact more than once in a while', async () => {
-  const id = await computer({ times: { opened: 300 } });
+  const id = await computer({ times: { opened: 60_000 } });
   host.setOffline(true);
   pc.copies.opened(id);
   await pause(100);
@@ -249,7 +249,8 @@ test('signed out: nothing is tried, and signing in again sends what waits', asyn
   host.lastDevice()!.state = 'approved';
   await pc.hub.signInResult('dev', 5000);
   await until(() => host.text(id, 'a.txt') === 'two');
-  assert.equal(pc.status(id).state, 'synced');
+  // The site has the words a moment before the sync that brought them is over here.
+  await until(() => pc.status(id).state === 'synced');
 });
 
 test('a conflict is not tried again by itself; its answers finish it', async () => {

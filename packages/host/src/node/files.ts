@@ -21,6 +21,7 @@ import { createReadStream, lstatSync, mkdirSync, renameSync, rmSync, unlinkSync 
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { keptHashHolds, serverWrittenPath, type KeptFileHash, type LinkFile, type LinkWrite, type LinkWriteResult, type OpenArtifactsErrorCode, type StoreApplyRequest, type StoreApplyResult } from '@openartifactsai/protocol';
+import { readAtOnce } from '@openartifactsai/protocol/workspace-files';
 import type { ArtifactTurn, TurnStore } from '@openartifactsai/type-server';
 // The archive rules alone, not the type server's entry: this module is also bundled into a Worker (the Cloudflare room).
 import { archiveEntries, archiveKeeps, importFileLimit } from '@openartifactsai/type-server/archive';
@@ -56,6 +57,8 @@ const HOST_WRITES = 'is written only by the host (doc/ and sheet/)';
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 async function hashFile(file: string): Promise<string> {
+  const whole = readAtOnce(file);
+  if (whole) return sha256(whole);
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
   return hash.digest('hex');
@@ -369,7 +372,7 @@ export function createArtifactFiles(
         const real = await realpath(file);
         if (!within(root, real)) return null;
         const readAt = Date.now();
-        const bytes = await readFile(file);
+        const bytes = readAtOnce(file) ?? (await readFile(file));
         const etag = sha256(bytes);
         if (cache.size >= MAX_CACHED) cache.clear();
         cache.set(file, { size: info.size, mtimeMs: info.mtimeMs, readAt, etag });

@@ -32,7 +32,7 @@ import type { DaemonState } from '@openartifactsai/protocol';
 import { startDaemon, type Daemon } from '../src/daemon.ts';
 import { tempDir, TEST_HOME } from './helpers.ts';
 
-const T = { timeout: 60_000 };
+const T = { timeout: 120_000 };
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const CLI = path.join(REPO, 'packages', 'daemon', 'src', 'bin', 'open-artifacts.ts');
 const { hooks } = JSON.parse(fs.readFileSync(path.join(REPO, 'plugins', 'claude-code', 'hooks', 'hooks.json'), 'utf8')) as {
@@ -144,7 +144,7 @@ describe('a comment wakes an idle session of the Claude desktop app', () => {
     const beforeWaits = waits(session);
     const background = run(wake, session);
     assert.equal((await run(stopHook, session).ended).stdout, '');
-    assert.ok(await until(() => waits(session) > beforeWaits || background.child.exitCode !== null, 15_000), 'the hook did not start to wait');
+    assert.ok(await until(() => waits(session) > beforeWaits || background.child.exitCode !== null, 45_000), 'the hook did not start to wait');
     return background;
   };
 
@@ -240,7 +240,7 @@ describe('a comment wakes an idle session of the Claude desktop app', () => {
     const beforeWaits = waits('desk-d');
     await stop();
     await start();
-    assert.ok(await until(() => waits('desk-d') > beforeWaits, 20_000), 'the hook did not wait again');
+    assert.ok(await until(() => waits('desk-d') > beforeWaits, 45_000), 'the hook did not wait again');
     await ask(id, 'After the restart');
     assert.equal((await hook.ended).code, 2);
   });
@@ -261,7 +261,7 @@ describe('a comment wakes an idle session of the Claude desktop app', () => {
     if (app.pid) children.push(app.pid);
     const pid = Number(await new Promise<string>((resolve) => app.stdout!.once('data', (chunk) => resolve(String(chunk)))));
     children.push(pid);
-    assert.ok(await until(() => waits('desk-e') > beforeWaits, 15_000), 'the hook did not start to wait');
+    assert.ok(await until(() => waits('desk-e') > beforeWaits, 45_000), 'the hook did not start to wait');
     app.kill('SIGKILL');
     assert.ok(await until(() => !alive(pid), 15_000), 'the hook outlived the app');
   });

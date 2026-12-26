@@ -7,6 +7,7 @@
 import { tempDir, until } from './helpers.ts';
 import assert from 'node:assert/strict';
 import { rmSync, writeFileSync } from 'node:fs';
+import { request, type IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { REPLICA_ROUTES, artifactUrl, type DaemonState, type ReplicaStatus, type ReplicaSyncResult } from '@openartifactsai/protocol';
@@ -49,6 +50,15 @@ async function publish(type: string, title: string, write: (root: string) => voi
   return record.id;
 }
 
+/** Asks `url` as a browser does: at this computer, by its name. Windows itself does not know the names under `localhost`. */
+const ask = (url: URL, options: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal } = {}): Promise<IncomingMessage> =>
+  new Promise((resolve, reject) => {
+    const { method = 'GET', headers = {}, body, signal } = options;
+    request({ host: '127.0.0.1', port: url.port, path: `${url.pathname}${url.search}`, method, headers: { ...headers, host: url.host }, ...(signal ? { signal } : {}) }, resolve)
+      .on('error', reject)
+      .end(body);
+  });
+
 /** An open page of the artifact: what it hears, and its requests. */
 class Page {
   readonly heard: Record<string, any>[] = [];
@@ -62,17 +72,16 @@ class Page {
   static async open(id: string, client: string): Promise<Page> {
     const { page } = await call<{ page: string }>('artifacts.open', { id, host: false });
     const made = new Page(page);
-    const events = await fetch(new URL(`_api/events?client=${client}`, page), { signal: made.abort.signal });
-    assert.equal(events.status, 200);
+    const events = await ask(new URL(`_api/events?client=${client}`, page), { signal: made.abort.signal });
+    assert.equal(events.statusCode, 200);
     void made.read(events).catch(() => undefined);
     return made;
   }
 
-  private async read(events: Response): Promise<void> {
+  private async read(events: IncomingMessage): Promise<void> {
     let text = '';
-    const reader = events.body!.getReader();
-    for (let next = await reader.read(); !next.done; next = await reader.read()) {
-      text += Buffer.from(next.value).toString('utf8');
+    for await (const chunk of events.setEncoding('utf8')) {
+      text += chunk as string;
       const parts = text.split('\n\n');
       text = parts.pop()!;
       for (const part of parts) {
@@ -85,9 +94,11 @@ class Page {
 
   async post<T>(route: string, body: unknown): Promise<T> {
     const url = new URL(`_api/${route}`, this.url);
-    const answer = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', origin: url.origin }, body: JSON.stringify(body) });
-    assert.equal(answer.status, 200, `${route}: ${await answer.clone().text()}`);
-    return (await answer.json()) as T;
+    const answer = await ask(url, { method: 'POST', headers: { 'content-type': 'application/json', origin: url.origin }, body: JSON.stringify(body) });
+    let text = '';
+    for await (const chunk of answer.setEncoding('utf8')) text += chunk as string;
+    assert.equal(answer.statusCode, 200, `${route}: ${text}`);
+    return JSON.parse(text) as T;
   }
 
   close(): void {
