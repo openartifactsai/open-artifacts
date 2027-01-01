@@ -736,6 +736,30 @@ describe(TYPE, { skip: skip() }, () => {
     } finally { await browser.close(); }
   });
 
+  // Rename in a tab's More actions menu opened the name field while the menu was still closing; the menu gave the focus
+  // back to its trigger, the field lost it, and the rename ended at once with the old name.
+  it('renames a tab from its More actions menu', { ...T, skip: chromeSkip() }, async () => {
+    const root = path.join(tmpDir('docs-tab-menu-rename'), 'book');
+    await ctx.cli.json(['create', root, JSON.stringify({ name: 'Notes', doc: { markdown: 'First tab.' } })]);
+    const [first] = await tabs(root);
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch({ width: 1280, height: 900 });
+    try {
+      const page = await browser.load(url, { ready: textIn('First tab.'), ignore: [/\/favicon\.ico$/] });
+      await clickInEditor(page, `document.querySelector('[data-testid="tab-rail-trigger"]')`);
+      await clickInEditor(page, `document.querySelector('[aria-label="Tabs panel"] [data-tab-menu]')`);
+      await clickInEditor(page, `[...document.querySelectorAll('[role=menuitem]')].find(item => item.textContent.trim() === 'Rename')`);
+      assert.ok(await page.waitFor(`document.activeElement?.getAttribute('aria-label') === 'Tab name'`), 'Rename opened the name field with the focus in it');
+      assert.ok(await page.waitFor(`!document.querySelector('[role=menu]')`));
+      assert.equal(await page.evaluate(`document.activeElement?.getAttribute('aria-label')`), 'Tab name', 'the field kept the focus after the menu closed');
+      await page.cdp('Input.insertText', { text: 'Renamed' });
+      await page.press('Enter');
+      assert.ok(await page.waitFor(`document.querySelector('[aria-label="Tabs panel"] [data-tab-row="${first.id}"]')?.textContent.includes('Renamed')`));
+      assert.ok(await until(async () => (await tabs(root)).find(file => file.id === first.id)?.name === 'Renamed'), 'the new name reached the doc');
+      assert.deepEqual(page.problems, []);
+    } finally { await browser.close(); }
+  });
+
   it('opens the tab picker from the phone toolbar and navigates without losing the public address', { ...T, skip: chromeSkip() }, async () => {
     const { url } = await ctx.cli.json(['open', ctx.root, '--json']);
     const browser = await launch();

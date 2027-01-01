@@ -1,7 +1,7 @@
 /** A tab's menu in the list: rename, duplicate, add a subtab, copy its link, move it, delete it. */
 import { ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu } from '@openartifactsai/editor-kit/react';
 import { Ellipsis } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { copyTabLink, createTab, duplicateTab, LAST_TAB_WORDS, stepTab } from './actions.ts';
 import { pickFilesToImport } from './import-file.ts';
 import { setTabsUi, useTabsUi } from './state.ts';
@@ -23,6 +23,10 @@ export interface TabRowMenuProps {
 export function TabRowMenu({ tree, id, name, writable, onlyTab, onOpenChange }: TabRowMenuProps): ReactNode {
   const busy = useTabsUi(state => state.busy);
   const moves = moveChoices(tree, id);
+  // Rename opens the name field in this row, which takes this menu away: done at once, the menu gave the focus back to
+  // its trigger as it went, the field lost it and the rename ended before anything was typed. So Rename only marks it,
+  // and the field opens once the menu has closed and given the focus back.
+  const renameWhenClosed = useRef(false);
   const trigger = (
     <button
       type="button"
@@ -36,10 +40,25 @@ export function TabRowMenu({ tree, id, name, writable, onlyTab, onOpenChange }: 
     </button>
   );
   return (
-    <ChromeMenu onOpenChange={onOpenChange} trigger={trigger} side="bottom" align="start">
+    <ChromeMenu
+      onOpenChange={open => {
+        if (open) renameWhenClosed.current = false;
+        onOpenChange?.(open);
+      }}
+      onClosed={() => {
+        if (!renameWhenClosed.current) return;
+        renameWhenClosed.current = false;
+        setTabsUi({ renaming: { id, draft: name } });
+      }}
+      trigger={trigger}
+      side="bottom"
+      align="start"
+    >
       {writable ? (
         <>
-          <ChromeMenuItem disabled={busy} onSelect={() => setTabsUi({ renaming: { id, draft: name } })}>
+          <ChromeMenuItem disabled={busy} onSelect={() => {
+            renameWhenClosed.current = true;
+          }}>
             Rename
           </ChromeMenuItem>
           <ChromeMenuItem disabled={busy} onSelect={() => void duplicateTab(id)}>
