@@ -23,9 +23,10 @@ export interface TabRowMenuProps {
 export function TabRowMenu({ tree, id, name, writable, onlyTab, onOpenChange }: TabRowMenuProps): ReactNode {
   const busy = useTabsUi(state => state.busy);
   const moves = moveChoices(tree, id);
-  // Rename opens the name field in this row, which takes this menu away: done at once, the menu gave the focus back to
-  // its trigger as it went, the field lost it and the rename ended before anything was typed. So Rename only marks it,
-  // and the field opens once the menu has closed and given the focus back.
+  // Rename opens the name field in this row, which takes this menu and its trigger away. The menu gives the focus back
+  // as it unmounts; with the trigger gone it went to whatever had it before, a moment after the field had taken it, so
+  // the field lost it and the rename ended before anything was typed. So Rename only marks it: the menu gives no focus
+  // back, and the field opens once the menu has closed (which also lets `onOpenChange(false)` reach the list).
   const renameWhenClosed = useRef(false);
   const trigger = (
     <button
@@ -50,6 +51,7 @@ export function TabRowMenu({ tree, id, name, writable, onlyTab, onOpenChange }: 
         renameWhenClosed.current = false;
         setTabsUi({ renaming: { id, draft: name } });
       }}
+      finalFocus={() => !renameWhenClosed.current}
       trigger={trigger}
       side="bottom"
       align="start"
