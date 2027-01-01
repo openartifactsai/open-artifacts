@@ -429,22 +429,25 @@ function refusalOf(provider: string, error: SignInError): SignInRefusal {
 
 /** How long a refused sign-in of one identity is audited once. */
 export const REFUSAL_AUDIT_MS = 3600_000;
-const REFUSALS_AUDITED = new Map<string, number>();
+/** When each refusal was last audited, per site (its catalog): one process or isolate may serve several. */
+const REFUSALS_AUDITED = new WeakMap<BaseCtx['catalog'], Map<string, number>>();
 
 /**
- * Audits a refused sign-in at most once an hour per identity and reason: a proxy that signs everyone in by header
- * would otherwise write an entry on every request of someone the signup rule refuses. Kept in memory first (this
- * process or isolate), then checked against the audit log itself (another isolate, a restart), so the once-an-hour
- * holds across a Worker's isolates too.
+ * Audits a refused sign-in at most once an hour per site, identity and reason: a proxy that signs everyone in by
+ * header would otherwise write an entry on every request of someone the signup rule refuses. Kept in memory first
+ * (this process or isolate), then checked against the audit log itself (another isolate, a restart), so the
+ * once-an-hour holds across a Worker's isolates too.
  */
 async function auditRefusalOnce(ctx: BaseCtx, identity: ExternalIdentity, error: SignInError): Promise<void> {
   const detail = { provider: identity.provider, subject: identity.subject, reason: error.reason, ...(error.plugin ? { plugin: error.plugin.id } : {}) };
   const key = JSON.stringify(detail);
   const now = ctx.now().getTime();
-  const last = REFUSALS_AUDITED.get(key);
+  let audited = REFUSALS_AUDITED.get(ctx.catalog);
+  if (!audited) REFUSALS_AUDITED.set(ctx.catalog, (audited = new Map()));
+  const last = audited.get(key);
   if (last !== undefined && now - last < REFUSAL_AUDIT_MS) return;
-  if (REFUSALS_AUDITED.size > 10_000) REFUSALS_AUDITED.clear();
-  REFUSALS_AUDITED.set(key, now);
+  if (audited.size > 10_000) audited.clear();
+  audited.set(key, now);
   if (await ctx.catalog.hasAuditSince({ action: 'auth.sign_in_refused', detail, since: new Date(now - REFUSAL_AUDIT_MS).toISOString() })) return;
   await ctx.catalog.appendAudit({ actorKind: 'anonymous', action: 'auth.sign_in_refused', detail });
 }

@@ -3,12 +3,13 @@
  * `header-auth` and `company-jwt` examples): the same person keeps the session, another person replaces it, no one
  * ends it, a failing plugin makes one request anonymous and keeps the session, `auth.recheck: false` opts out, and
  * sessions from other sign-in methods are never asked. A refused sign-up is told to the person (a page, a 401) and
- * audited once an hour.
+ * audited once an hour on each site.
  */
 
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { test } from 'node:test';
+import { REFUSAL_AUDIT_MS } from '../src/core/auth/session.ts';
 import { cookiesSet, makeApp, type TestApp } from './app-fixture.ts';
 
 const EXAMPLES = new URL('../../../examples/host-plugins/', import.meta.url);
@@ -245,5 +246,38 @@ test('a refused sign-up: the page says why, the API answers 401 with the reason,
     assert.equal((await closed.fetch('/auth/sign-in', { headers: ann })).status, 200);
   } finally {
     await Promise.all([app.close(), closed.close()]);
+  }
+});
+
+test('two sites in one process: each audits its own refusals of the same person, once an hour', async () => {
+  // The same plugin and signup rule (no open signup) on both: what is refused has the same provider, subject and reason.
+  const site = (): Promise<TestApp> => makeApp({ env: { PROXY_SECRET: SECRET }, plugins: [{ plugin: headerAuth, config: { secret: { env: 'PROXY_SECRET' } } }] });
+  const [a, b] = await Promise.all([site(), site()]);
+  const start = Date.now();
+  let passed = 0;
+  a.ctx.now = b.ctx.now = () => new Date(start + passed);
+  const refuse = async (app: TestApp): Promise<void> => {
+    const response = await app.fetch('/api/open-artifacts.artifacts', { headers: proxy('eve@example.com') });
+    assert.equal(response.status, 401);
+    assert.equal(((await response.json()) as { reason: string }).reason, 'not_invited');
+  };
+  const audited = async (app: TestApp): Promise<unknown[]> => (await app.catalog.listAudit({ actionPrefix: 'auth.sign_in_refused' })).map((entry) => entry.detail);
+  const entry = { provider: 'plugin:header-auth', subject: 'eve@example.com', reason: 'not_invited' };
+  try {
+    await refuse(a);
+    assert.deepEqual(await audited(a), [entry]);
+    assert.deepEqual(await audited(b), [], 'nothing was refused here yet');
+    await refuse(b);
+    assert.deepEqual(await audited(b), [entry], "the other site's entry does not stand in for this one's");
+
+    passed = REFUSAL_AUDIT_MS - 60_000;
+    for (const app of [a, b, a, b]) await refuse(app);
+    assert.deepEqual([await audited(a), await audited(b)], [[entry], [entry]], 'once within the hour on each');
+
+    passed = REFUSAL_AUDIT_MS + 60_000;
+    for (const app of [a, b, a, b]) await refuse(app);
+    assert.deepEqual([await audited(a), await audited(b)], [[entry, entry], [entry, entry]], 'and once more after it');
+  } finally {
+    await Promise.all([a.close(), b.close()]);
   }
 });
