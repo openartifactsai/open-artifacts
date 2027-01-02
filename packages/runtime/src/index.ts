@@ -9,6 +9,7 @@
  * - `sheet-api.ts`: the `sheet` capability's own routes and frames.
  * - `doc-api.ts`: the Docs type's HTTP contract (the `doc` capability).
  * - `shell.ts`: the page side of the Open Artifacts Shell protocol.
+ * - `visible-room.ts`: the part of a window that shows over an on-screen keyboard.
  * - `untrusted.ts`: fencing untrusted text before it reaches a model.
  * - `sample.ts`: the `sample` capability (asking the person's model) and its transports.
  */
@@ -20,6 +21,7 @@ export * from './http-api.ts';
 export * from './sheet-api.ts';
 export * from './doc-api.ts';
 export * from './shell.ts';
+export * from './visible-room.ts';
 export * from './untrusted.ts';
 export * from './sample.ts';
 export * from './media.ts';

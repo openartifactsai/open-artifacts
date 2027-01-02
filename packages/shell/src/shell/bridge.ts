@@ -9,7 +9,8 @@
  *   `chrome_export` for what became of an `export_format`, `chrome_rename`
  *   for whether a `rename` was saved,
  *   `files_changed` (the frame reloads unless the page answers
- *   `files_changed_ok` within a second), and `clipboard_write` /
+ *   `files_changed_ok` within a second), `page_cover` with what an on-screen
+ *   keyboard hides of the frame (`page-cover.ts`), and `clipboard_write` /
  *   `clipboard_data` / `clipboard_done` (`clipboard.ts`);
  * - `frame_denied` from the page's server, when it refused the frame: the
  *   Shell asks for the page's address again once (`actions.ts`), and
@@ -97,6 +98,7 @@ import {
 import { pageBehindDialog } from './page-inert.ts';
 import { watchPrintKey } from './print-key.ts';
 import { acceptsAnchor, gotoCommand, placeOf, placeType } from './place.ts';
+import { createPageCover } from './page-cover.ts';
 import { setPrintedHeight } from './printed-height.ts';
 import { onDevices } from './device-shell.ts';
 import { onSamplePermission } from './sample-permission.ts';
@@ -167,6 +169,8 @@ const cardInput = createCardInput({
   },
   toPage: (message) => toPage(message),
 });
+/** What an on-screen keyboard covers of the page's frame. */
+const pageCover = createPageCover({ frame: () => frame, toPage: (message) => toPage(message) });
 /** The page last said the part it was opened at is not there. */
 let partMissing = false;
 /**
@@ -278,6 +282,7 @@ export function frameLoaded(): void {
   // An embedded artifact's new document gets the input the embedding page gave.
   embedRelay?.pageLoaded();
   cardInput.pageLoaded();
+  pageCover.pageLoaded();
   // A new document says nothing about a place that is there, so whoever was told it was missing hears it is back.
   if (partMissing) passPart({ openArtifacts: 'embed_part', found: true });
   if (hasReport) return;
@@ -717,6 +722,7 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
           helloOnFirstReport = false;
           sendChromeHello();
           cardInput.pageLoaded();
+          pageCover.pageLoaded();
         }
         if (store.boot) places.reported(store.boot.type, message.report.ready !== false);
       }
@@ -985,6 +991,7 @@ export function startBridge(): () => void {
   window.addEventListener('focus', passFocus);
   for (const type of PRESSES) window.addEventListener(type, notePress, true);
   const stopPrintKey = watchPrintKey(printPage);
+  const stopCover = pageCover.start();
   window.addEventListener('beforeunload', onBeforeUnload);
   const boot = useShell.getState().boot;
   const hello: ShellToHost | null = boot && !boot.cloud
@@ -1061,6 +1068,7 @@ export function startBridge(): () => void {
     window.removeEventListener('focus', passFocus);
     for (const type of PRESSES) window.removeEventListener(type, notePress, true);
     stopPrintKey();
+    stopCover();
     window.removeEventListener('beforeunload', onBeforeUnload);
   };
 }

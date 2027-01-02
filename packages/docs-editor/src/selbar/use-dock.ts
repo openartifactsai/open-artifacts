@@ -2,10 +2,11 @@
  * The toolbar docked at the foot of the page, on a touch screen too small for it to float: a strip across the page on top
  * of the keyboard, where the system's own menu for the selected words is not. The words are kept clear of it.
  */
+import { visibleRoom } from '@openartifactsai/runtime';
 import type { EditorState } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useKeyboard, visibleRoom } from '../app/keyboard.ts';
+import { useKeyboard } from '../app/keyboard.ts';
 import { scrollClear } from './placement.ts';
 import { useSelbarSignals } from './watch.ts';
 

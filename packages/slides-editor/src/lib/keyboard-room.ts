@@ -1,24 +1,5 @@
 import { isTextField } from '@openartifactsai/editor-kit';
-
-/** A nested editor can have a full-height local viewport while the keyboard covers its lower half. */
-function availableBottom(): number {
-  let bottom = window.innerHeight;
-  let offset = 0;
-  let frame: Window = window;
-  try {
-    for (;;) {
-      const viewport = frame.visualViewport;
-      if (viewport && viewport.scale === 1) bottom = Math.min(bottom, viewport.offsetTop + viewport.height - offset);
-      const owner = frame.frameElement;
-      if (!owner || frame.parent === frame) break;
-      offset += owner.getBoundingClientRect().top;
-      frame = frame.parent;
-    }
-  } catch {
-    // An embedding page on a different origin can only expose the local viewport.
-  }
-  return Math.round(Math.max(0, bottom));
-}
+import { visibleRoom, watchVisibleRoom } from '@openartifactsai/runtime';
 
 /** Keep a focused field and its popup above the software keyboard. Never resize for pinch zoom. */
 export function watchKeyboardRoom(): () => void {
@@ -36,7 +17,7 @@ export function watchKeyboardRoom(): () => void {
     const active = document.activeElement;
     const page = document.querySelector<HTMLElement>('[data-slide-workspace]');
     if (!page) return;
-    const bottom = availableBottom();
+    const { bottom } = visibleRoom();
     const inset = window.innerHeight - bottom;
     if (inset < 60 || !(active instanceof HTMLElement) || !isTextField(active)) {
       page.style.removeProperty('--slide-keyboard');
@@ -56,18 +37,7 @@ export function watchKeyboardRoom(): () => void {
     }
   };
   const request = (): void => { if (!queued) queued = requestAnimationFrame(update); };
-  let owner: Window = window;
-  try {
-    for (;;) {
-      owner.visualViewport?.addEventListener('resize', request, { signal });
-      owner.visualViewport?.addEventListener('scroll', request, { signal });
-      if (!owner.frameElement || owner.parent === owner) break;
-      owner = owner.parent;
-    }
-  } catch {
-    // The current window's listener is sufficient when its parent is inaccessible.
-  }
-  window.addEventListener('resize', request, { signal });
+  watchVisibleRoom(request, signal);
   document.addEventListener('focusin', request, { signal });
   document.addEventListener('focusout', request, { signal });
   return () => {

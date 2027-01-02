@@ -1131,6 +1131,12 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - The site's own Share panel at `#play-phone` (#212): with Can view, the ⋯ has a QR code of the viewer invitation at `#preview-phone`, "Scan with a phone" with no word of a network; with Can comment, the commenter invitation at `#play-phone`.
 - On the phone's home screen (#212), in a browser with no session: the name form at `#preview-phone`, and the preview after joining, have a manifest that Chrome reads under the pages' own policy (standalone, the whole site its scope, its start the viewer invitation at `#preview-phone`), `viewport-fit=cover` and the `apple-mobile-web-app-*` tags; the name form without a preview has none, and the canvas itself keeps only the site-wide app manifest (`start_url: '/'`) with no `viewport-fit=cover` or `apple-mobile-web-app-*` tags. How an iPhone draws it is not tested here.
 
+**An on-screen keyboard over an editor of a site** (`host-keyboard.test.mjs`, Chrome only)
+
+- The real host at `http://localhost:<port>`, each artifact framed from its own origin (`http://<id>.content.localhost:<port>`), where an editor cannot read the app's window. The keyboard is not there: the app window's visual viewport is made shorter, as a browser does for one.
+- A doc at 390 × 844 on a touch screen (#251): the toolbar of selected words sits on the keyboard, follows a page that the browser moved up, and goes back to the foot without the keyboard; **Comment** opens the new comment on the keyboard too. The same after the editor loads again while the keyboard is up.
+- A deck, with a field of its properties panel focused: the editor ends at the keyboard with the field in sight, and gets its room back.
+
 **Harness compatibility** (`harness-compat.test.mjs`; the Chrome cases are skipped, and say so, with `--no-browser`)
 
 - A real daemon (`open-artifacts daemon run` from source, in a temporary `OPEN_ARTIFACTS_HOME`) with two user types: `note`, a static page, and `farstub`, a URL type at `http://0.0.0.0:<port>/far/{id}`. It counts as remote because 0.0.0.0 is not a loopback name, but a stub on this computer answers it.

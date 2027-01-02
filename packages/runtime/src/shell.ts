@@ -46,6 +46,7 @@ import {
 import { createAgentTarget, type ShellAgentTarget } from './agent-target.ts';
 import { unusedGestures } from './unused-gestures.ts';
 import { watchUnusedKeys } from './unused-keys.ts';
+import { takePageCover } from './visible-room.ts';
 
 /** A request the Shell never answered: it went away, or the page lost its line to it. */
 export class ShellNoAnswerError extends Error {
@@ -292,6 +293,9 @@ export function connectShell(): ShellConnection | null {
       case 'card_takes':
         boardTakes = cardTakesOf(data.takes);
         gestures.take(boardTakes);
+        break;
+      case 'page_cover':
+        takePageCover(data);
         break;
       default:
         break;

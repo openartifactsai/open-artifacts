@@ -3268,3 +3268,10 @@ storage is keyed by that id (the whiteboard keeps its camera, saved copy, load m
 in a corner column reports `toastPlace` (the column's foot, from the frame's top and end edges); the Shell's own toasts
 then stack down from there (`frame-toasts.ts`), and go back to the Shell's corner while the page reports none or is
 hidden under a Shell dialog, the Share panel included.
+
+A phone's on-screen keyboard makes only the outermost window's visual viewport shorter. What a page keeps above it reads
+the room from the runtime's `visibleRoom()` (`visible-room.ts`), which goes up through the frames of the same origin. A
+page with an origin of its own (a site's, or one opened over remote access) cannot read its Shell's window, so the
+Shell says how much of the frame's top and foot is covered (`page_cover`, from `page-cover.ts`): when it changes, and to
+each document that loads under a keyboard. It reaches one Shell up: where a page of another origin frames the Shell
+itself, neither can tell. Docs' toolbar of selected words and new comment, and a deck's panels, use it.

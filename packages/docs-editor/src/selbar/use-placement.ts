@@ -1,7 +1,7 @@
 /** Keeps a floating element of the page's layer beside a range of the text, through scrolling and resizing. */
+import { visibleRoom, watchVisibleRoom } from '@openartifactsai/runtime';
 import type { EditorView } from 'prosemirror-view';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { visibleRoom, watchVisibleRoom } from '../app/keyboard.ts';
 import { drawnBox } from '../code/code-view.ts';
 import { type BarStand, type Box, type Placement, SYSTEM_MENU_ROOM, intersect, placeBeside, standsStill } from './placement.ts';
 import type { TextRange } from './watch.ts';

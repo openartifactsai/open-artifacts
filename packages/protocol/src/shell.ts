@@ -651,6 +651,11 @@ export type ShellToPage =
   /** Shown as a live card: what the board takes of the input the page has no use for (`card-input.ts`). */
   | { openArtifacts: 'card_takes'; takes: CardTakes }
   /**
+   * How much of the page frame an on-screen keyboard covers, for a page that cannot read the windows around it. Sent when
+   * it changes, and to a document that loads while some of it is covered.
+   */
+  | ({ openArtifacts: 'page_cover' } & PageCover)
+  /**
    * On a site, about an embed the Shell draws over the page ({@link EmbedOverlayMessage}), for the inner shell to pass
    * on to the page: the framed Shell said hello (`hello`), the embedded page's height (`size`) and message (`emit`), the
    * Shell will not draw it (`refused`, with a reason: `too_many`, `self`, `bad_call`), or a wheel or touch scroll over
@@ -658,6 +663,12 @@ export type ShellToPage =
    */
   | EmbedEvent
   | CapToPage;
+
+/** How much of the top and the foot of the page frame an on-screen keyboard keeps out of sight, px: 0 and 0 without one. */
+export interface PageCover {
+  top: number;
+  bottom: number;
+}
 
 /**
  * A box in a window's viewport, px: an embed's element on a site (`embed_place`), in the inner shell's viewport when
