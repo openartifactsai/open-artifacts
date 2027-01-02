@@ -229,7 +229,8 @@ with them, edit and comment together, and your agents publish to it. The guides 
 
 - [Putting artifacts on a site](docs/hosting.md): how a site works and which kind to run. Start here.
 - [On your home or office network](docs/hosting-lan.md): no domain, plain http.
-- [On your own server, with a domain](docs/hosting-server.md): Docker Compose with Caddy, sign-in providers, AWS.
+- [On your own server, with a domain](docs/hosting-server.md): Docker Compose with Caddy, sign-in providers, AWS,
+  artifacts on its disk or in S3.
 - [On Azure Container Apps](docs/hosting-azure.md): one container, with Postgres and Blob Storage.
 - [On Cloudflare](docs/hosting-cloudflare.md): a Worker with D1 and Durable Objects.
   - [Deploy from GitHub Actions](docs/hosting-cloudflare.md#deploy-from-github-actions): the same site from a

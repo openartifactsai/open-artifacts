@@ -283,9 +283,12 @@ uploaded at that start. **Check:** the log says `The artifact folders on this di
   when it starts, and does not start without.
 - **Backups.** Accounts, sharing and titles stay in the catalog on the disk, so `deploy/backup.sh` is still needed for
   them, but its `artifacts/` then has only the copies. Back up the bucket too, for example with versioning and AWS Backup.
+  With versioning, add a lifecycle rule that deletes noncurrent versions after some days: an artifact that is edited is
+  saved about every second, and every version would be kept and paid for.
 
 The permissions, and which services were tried, are in
-[the host's README](../packages/host/README.md#artifacts-in-s3). Run here without Docker, and not with Amazon's S3.
+[the host's README](../packages/host/README.md#artifacts-in-s3). For this guide, the host and its Docker image were run
+with a stand-in for S3; Compose, Amazon's S3 and an instance's role were not.
 
 ## Upgrades
 

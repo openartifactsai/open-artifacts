@@ -262,13 +262,14 @@ HOST_STOP_GRACE=120s
 **检查：** 日志出现 `The artifact folders on this disk are in the store.`
 
 - **登录。** 在 EC2 上，站点使用实例的角色，前提是实例的 metadata hop limit 是 2（上面的 CloudFormation 模板设的是 1，
-  它的角色也没有访问这种存储桶的权限）。在别处，把 `AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY` 写进 `.env`。
+  它的角色也没有权限访问这种存储桶）。在别处，把 `AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY` 写进 `.env`。
 - **不用亚马逊的服务**时，把地址写进 `AWS_ENDPOINT_URL_S3`。这个服务必须支持条件写入；站点每次启动都会试一下，不支持就不启动。
 - **备份。** 账号、分享和标题仍在磁盘上的目录库里，所以还是需要 `deploy/backup.sh`，只是它备份的 `artifacts/` 里只有
-  副本。存储桶也要备份，例如打开版本控制并使用 AWS Backup。
+  副本。存储桶也要备份，例如打开版本控制并使用 AWS Backup。打开版本控制后，请加一条生命周期规则，过几天就删掉非当前版本：
+  作品在编辑时大约每秒保存一次，不清理的话每个版本都会留着并计费。
 
-需要哪些权限、试过哪些服务，见[站点的 README](../packages/host/README.md#artifacts-in-s3)（英文）。这里不用 Docker 运行过，
-没有用亚马逊的 S3 运行过。
+需要哪些权限、试过哪些服务，见[站点的 README](../packages/host/README.md#artifacts-in-s3)（英文）。写这份指南时，站点和它的
+Docker 镜像都配一个模拟的 S3 运行过；Compose、亚马逊的 S3 和 EC2 实例的角色没有。
 
 ## 升级
 

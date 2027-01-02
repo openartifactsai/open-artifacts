@@ -1,20 +1,21 @@
 /**
- * S3 as the host's object store (`s3.ts`). What the store promises is tested on a real service that speaks S3, named by
- * `OA_TEST_S3_URL` (`s3://<bucket>/<folder>`) and the AWS SDK's own variables: Versity S3 Gateway in CI
- * (docs/references/build-test-release.md says how to run one).
+ * S3 as the host's object store (`s3.ts`). What the store promises is tested against a stand-in (`s3-server.ts`), and on a
+ * real service that speaks S3 when `OA_TEST_S3_URL` (`s3://<bucket>/<folder>`) and the AWS SDK's own variables name one:
+ * Versity S3 Gateway in CI (docs/references/build-test-release.md says how to run one).
  */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, before, describe, it, test } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, it, test } from 'node:test';
 import { ConfigError } from '../src/core/config.ts';
 import { keptFolders } from '../src/node/artifact-folders.ts';
 import { openArtifactsStore, parseArtifactsEnv } from '../src/node/artifacts-env.ts';
 import type { ObjectStore } from '../src/node/object-store.ts';
 import { openS3Store, tryConditions } from '../src/node/s3.ts';
 import { makeBucket } from './s3-bucket.ts';
+import { startS3Server, type S3Server } from './s3-server.ts';
 
 const REAL = process.env.OA_TEST_S3_URL;
 const bytes = (value: string): Buffer => Buffer.from(value);
@@ -59,6 +60,20 @@ test('without a region or credentials, the host says what to set', async () => {
   await assert.rejects(openS3Store({ bucket: 'acme', prefix: '' }).check(), says('OA_ARTIFACTS_URL', /IAM role.*AWS_ACCESS_KEY_ID/));
 });
 
+test('the address of another service: what is refused, and what it is called', () => {
+  const at = (values: Record<string, string>): string => {
+    setEnv(values);
+    return openS3Store({ bucket: 'acme', prefix: 'site/' }).place;
+  };
+  assert.equal(at({}), 's3://acme/site');
+  assert.equal(at({ AWS_ENDPOINT_URL_S3: '', AWS_ENDPOINT_URL: 'https://s3.example.com/' }), 'https://s3.example.com/acme/site');
+  assert.equal(at({ AWS_ENDPOINT_URL_S3: 'http://store:9000', AWS_ENDPOINT_URL: 'https://s3.example.com' }), 'http://store:9000/acme/site');
+  for (const url of ['s3.example.com', 'store:9000', 'https://key:secret@s3.example.com', 'https://s3.example.com/?x=1']) {
+    assert.throws(() => at({ AWS_ENDPOINT_URL_S3: url }), (error: unknown) => says('AWS_ENDPOINT_URL_S3', /must be the address/)(error) && !String(error).includes('secret'), url);
+  }
+  assert.throws(() => at({ AWS_ENDPOINT_URL: 's3.example.com' }), says('AWS_ENDPOINT_URL', /must be the address/));
+});
+
 test('a service that does not keep to the conditions of a write is refused', async () => {
   // What Garage 2.4.1 does: it takes the condition and writes all the same.
   const kept = new Map<string, Uint8Array>();
@@ -72,10 +87,105 @@ test('a service that does not keep to the conditions of a write is refused', asy
   assert.equal(kept.size, 0, 'nothing stays behind');
 });
 
-describe('on a real service', { skip: !REAL && 'OA_TEST_S3_URL names no bucket' }, () => {
+describe('when something goes wrong on the way', () => {
+  let server: S3Server;
+  const open = (timeoutMs?: number): ObjectStore => openS3Store({ bucket: 'acme-site', prefix: '' }, { pauseMs: 1, ...(timeoutMs ? { timeoutMs } : {}) });
+  /** The next `count` requests end so; gives the number of requests since. */
+  const failing = (fault: ReturnType<NonNullable<S3Server['fault']>>, count = Infinity): (() => number) => {
+    server.seen.length = 0;
+    server.fault = () => (count-- > 0 ? fault : undefined);
+    return () => server.seen.length;
+  };
+  before(async () => {
+    server = await startS3Server();
+  });
+  beforeEach(() => {
+    setEnv(server.env);
+    server.fault = null;
+    server.careless = false;
+  });
+  after(() => server.stop());
+
+  it('an object that breaks off is fetched again, and never taken for whole', async () => {
+    const large = randomBytes(300_000);
+    server.objects.set('large', { bytes: large, etag: '"1"' });
+    const store = open();
+    let asked = failing('cut', 2);
+    assert.ok(large.equals((await store.get('large'))!.bytes));
+    assert.deepEqual([asked(), store.retried], [3, 2]);
+    asked = failing('cut');
+    await assert.rejects(store.get('large'), /acme-site\/large broke off/);
+    assert.equal(asked(), 5);
+    asked = failing('stuck', 1);
+    assert.ok(large.equals((await open(500).get('large'))!.bytes), 'nor is one that stands still waited for');
+    assert.ok(asked() >= 2);
+  });
+
+  it('a write that met another one is sent again, with its condition', async () => {
+    const store = open();
+    const asked = failing([409, 'ConditionalRequestConflict'], 2);
+    const first = await store.put('met', bytes('1'), { match: null });
+    assert.ok(first);
+    assert.deepEqual([asked(), store.retried], [3, 2]);
+    assert.ok(server.seen.every(({ headers }) => headers['if-none-match'] === '*'));
+    // The other one won meanwhile.
+    server.fault = () => {
+      server.fault = null;
+      server.objects.set('met', { bytes: bytes('theirs'), etag: '"theirs"' });
+      return [409, 'ConditionalRequestConflict'];
+    };
+    assert.equal(await store.put('met', bytes('2'), { match: first.etag }), null);
+    assert.equal(server.text('met'), 'theirs');
+    failing([409, 'ConditionalRequestConflict']);
+    await assert.rejects(store.put('met', bytes('3')), { name: 'ConditionalRequestConflict' });
+  });
+
+  it('what may work then is sent again, and only that', async () => {
+    const store = open();
+    let asked = failing([503, 'SlowDown'], 1);
+    assert.ok(await store.put('busy', bytes('1')));
+    assert.equal(asked(), 2);
+    asked = failing([403, 'AccessDenied']);
+    await assert.rejects(store.get('busy'), { name: 'AccessDenied' }, 'nor is it a missing object');
+    assert.equal(asked(), 1);
+    asked = failing('lost', 1);
+    assert.equal(await store.put('lost', bytes('1'), { match: null }), null, 'the caller looks at what is there');
+    assert.equal(server.text('lost'), '1');
+    assert.equal(asked(), 2);
+  });
+
+  it('the check says what is wrong, and leaves nothing behind', async () => {
+    await open().check();
+    failing('lost', 1);
+    await open().check();
+    server.fault = null;
+    server.careless = true;
+    await assert.rejects(open().check(), says('OA_ARTIFACTS_URL', /conditional writes/));
+    server.careless = false;
+    assert.deepEqual(server.names('check-'), []);
+    failing([403, 'AccessDenied']);
+    await assert.rejects(open().check(), says('OA_ARTIFACTS_URL', /AccessDenied.*s3:ListBucket/));
+    failing([301, 'PermanentRedirect']);
+    await assert.rejects(open().check(), says('AWS_REGION', /is not the region/));
+    process.env.AWS_ENDPOINT_URL_S3 = 'http://127.0.0.1:1';
+    await assert.rejects(open().check(), /http:\/\/127\.0\.0\.1:1\/acme-site cannot be used now: .*ECONNREFUSED/);
+  });
+});
+
+for (const service of ['a stand-in', 'a real service']) describe(`on ${service}`, { skip: service === 'a real service' && !REAL && 'OA_TEST_S3_URL names no bucket' }, () => {
+  let server: S3Server | null = null;
+  const site = (): string => (server ? server.env.OA_ARTIFACTS_URL! : REAL!).replace(/\/+$/, '');
+  before(async () => {
+    if (service === 'a stand-in') server = await startS3Server({ pageSize: 3 });
+    else await makeBucket(REAL!);
+  });
+  beforeEach(() => {
+    if (server) setEnv(server.env);
+  });
+  after(() => server?.stop());
   /** A folder of its own for each test, deleted by it. */
   const folder = () => {
-    const url = `${REAL!.replace(/\/+$/, '')}/t-${randomBytes(4).toString('hex')}`;
+    const url = `${site()}/t-${randomBytes(4).toString('hex')}`;
     return { url, settings: parseArtifactsEnv({ OA_ARTIFACTS_URL: url }) as { bucket: string; prefix: string } };
   };
   const listed = async (store: ObjectStore, prefix = ''): Promise<string[]> => {
@@ -86,7 +196,6 @@ describe('on a real service', { skip: !REAL && 'OA_TEST_S3_URL names no bucket' 
   const empty = async (store: ObjectStore): Promise<void> => {
     for (const key of await listed(store)) await store.delete(key);
   };
-  before(() => makeBucket(REAL!));
 
   it('writes with conditions, reads, lists and deletes', async () => {
     const store = openS3Store(folder().settings);
@@ -109,6 +218,9 @@ describe('on a real service', { skip: !REAL && 'OA_TEST_S3_URL names no bucket' 
     await store.put('b/large', large);
     assert.ok(large.equals((await store.get('b/large'))!.bytes));
     assert.deepEqual(await listed(store, 'a/'), ['a/1.0.0+b', 'a/one.json']);
+    const many = Array.from({ length: 8 }, (_, i) => `many/n${i}&x`);
+    for (const name of many) await store.put(name, bytes('x'));
+    assert.deepEqual(await listed(store, 'many/'), many, 'every page of a long list');
     await store.delete('a/one.json');
     await store.delete('a/one.json');
     assert.equal(await store.get('a/one.json'), null);
@@ -120,6 +232,7 @@ describe('on a real service', { skip: !REAL && 'OA_TEST_S3_URL names no bucket' 
     await assert.rejects(nowhere.check(), says('OA_ARTIFACTS_URL', /there is no bucket/));
     await assert.rejects(nowhere.get('a'), { name: 'NoSuchBucket' });
     await assert.rejects(nowhere.put('a', bytes('a'), { match: '"1"' }), { name: 'NoSuchBucket' });
+    if (server) return; // It checks no signature.
     process.env.AWS_SECRET_ACCESS_KEY = 'wrong';
     await assert.rejects(openS3Store(folder().settings).check(), says('OA_ARTIFACTS_URL', /SignatureDoesNotMatch.*s3:PutObject/));
   });

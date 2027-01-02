@@ -1,8 +1,9 @@
 // End-to-end test of a cloud host that keeps nothing on its own disk (`OA_ARTIFACTS_URL`, and `OA_DATABASE_URL` when a
 // Postgres server is at hand), in Chrome: the setup for a container platform, where a container's disk goes with it.
 //
-// The artifacts are in a stand-in for Azure Blob Storage in this process (`packages/host/test/blob-server.ts`), and, when
-// `OA_TEST_S3_URL` and the AWS SDK's variables name one, in a real service that speaks S3. `import`
+// It all runs twice: with the artifacts in a stand-in for Azure Blob Storage in this process
+// (`packages/host/test/blob-server.ts`), and in one for S3 (`s3-server.ts` there), or in a real service that speaks S3 when
+// `OA_TEST_S3_URL` and the AWS SDK's variables name one. `import`
 // puts a whiteboard there, and leaves nothing in the data folder. The owner opens it on a host that has never seen it,
 // and writes a note on the page. The host is then killed, with no chance to save anything, and its data folder deleted; a
 // new host takes its place, and the open tab, reloaded, shows the note.
@@ -22,6 +23,7 @@ import { after, before, describe, it } from 'node:test';
 import { openArtifactsStore, parseArtifactsEnv } from '../packages/host/src/node/artifacts-env.ts';
 import { startBlobServer } from '../packages/host/test/blob-server.ts';
 import { makeBucket } from '../packages/host/test/s3-bucket.ts';
+import { startS3Server } from '../packages/host/test/s3-server.ts';
 import { realDatabase } from '../packages/host/test/postgres-shim.ts';
 import { findChrome, launch } from './lib/browser.mjs';
 import { inFramedPage, writeNote } from './lib/host-page.mjs';
@@ -43,8 +45,13 @@ const STORES = {
     },
   },
   S3: {
-    skip: !S3 && 'OA_TEST_S3_URL names no bucket',
     async start() {
+      if (!S3) {
+        const { env, stop } = await startS3Server();
+        // The SDK reads its settings from the environment, in this process too.
+        Object.assign(process.env, env);
+        return { env, stop, place: /artifacts: http:\/\/127\.0\.0\.1:\d+\/acme-site/ };
+      }
       await makeBucket(S3);
       const folder = `e2e-${randomBytes(4).toString('hex')}`;
       const env = { OA_ARTIFACTS_URL: `${S3.replace(/\/+$/, '')}/${folder}` };
@@ -94,7 +101,7 @@ const health = async port => {
   }
 };
 
-for (const [name, { start, skip: missing }] of Object.entries(STORES)) describe(`a cloud host with its artifacts in object storage: ${name}`, { skip: skip() || missing }, () => {
+for (const [name, { start }] of Object.entries(STORES)) describe(`a cloud host with its artifacts in object storage: ${name}`, { skip: skip() }, () => {
   const ctx = { hosts: [], data: null };
 
   /** Starts a host with a data folder of its own; resolves once it answers its health check as `ready` says. */

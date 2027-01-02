@@ -456,9 +456,10 @@ it starts, with a small object it deletes again, and does not start on one that 
 
 | | |
 | --- | --- |
-| Versity S3 Gateway 1.12.0, SeaweedFS 4.60 | Work, run here. |
-| Garage 2.4.1 | Refused, run here: it does not keep to the conditions. |
-| Amazon S3 | Has conditional writes. **Not run here.** |
+| Versity S3 Gateway 1.12.0 | Works: the automated tests run on it. |
+| Amazon S3 | Works, as reported in [#249](https://github.com/openartifactsai/open-artifacts/issues/249); IAM roles were not tried. **Not run here**, but for its refusal of a wrong key. |
+| SeaweedFS 4.60 | Works, as reported there. **Not run here.** |
+| Garage 2.4.1 | Refused, as reported there: it does not keep to the conditions. **Not run here.** |
 
 ## Sign-in
 
@@ -940,7 +941,8 @@ set-up's `.env`): it saves what is not saved yet first.
 
 With `OA_DATABASE_URL` and `OA_ARTIFACTS_URL`, back up those two with their own tools (point-in-time restore of both on
 Azure: [docs/hosting-azure.md](../../docs/hosting-azure.md#backup-and-restore); for a bucket in S3, AWS Backup, which needs
-versioning turned on); the data folder holds nothing that is not there. Restore both to the same moment. `deploy/backup.sh` is for a site that keeps everything in its data folder.
+versioning turned on, and with it a [lifecycle rule](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html)
+that deletes noncurrent versions: a save replaces objects, and each one replaced is kept otherwise); the data folder holds nothing that is not there. Restore both to the same moment. `deploy/backup.sh` is for a site that keeps everything in its data folder.
 
 `deploy/backup.sh` writes one `.tar.gz` with three things in it:
 

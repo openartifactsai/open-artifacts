@@ -265,8 +265,8 @@ The Ubuntu unit runner also runs `node scripts/build-skill.mjs`, `node scripts/b
 emit) and `npm run test:packaging` (packaged plugins and runtime lifecycles). Each Ubuntu test job has its own
 Postgres, Azurite and Versity S3 Gateway services named by `OA_TEST_DATABASE_URL`, `OA_TEST_BLOB_URL` and
 `OA_TEST_S3_URL` (an `s3://` address, with the AWS SDK's variables). Without them, as on
-Windows, the external catalog, hand-over and storage tests skip. The catalog still runs on PGlite. For a local
-run, point the database variable at a server that allows creating and dropping databases. For S3, start the gateway CI
+Windows, the external catalog, hand-over and storage tests skip. The catalog still runs on PGlite, and the storage on
+stand-ins that check no signature (`packages/host/test/blob-server.ts`, `s3-server.ts`). For a local run, point the database variable at a server that allows creating and dropping databases. For S3, start the gateway CI
 uses, and give the tests (`packages/host/test/s3.test.ts`, `e2e/host-azure.test.mjs`) its address; they make the bucket:
 
 ```bash

@@ -43,7 +43,7 @@ Guides for putting artifacts on a **site** (a server that gives them a web addre
 | --- | --- |
 | [Putting artifacts on a site](hosting.md) | You want to know how a site works and which kind to run. Start here. |
 | [A site on your home or office network](hosting-lan.md) | Everyone is on one network; no domain, plain http. Includes systemd, launchd and Docker set-ups. |
-| [A site on your own server, with a domain](hosting-server.md) | A VPS or EC2 with Docker Compose and Caddy, sign-in providers, AWS CloudFormation, backups. |
+| [A site on your own server, with a domain](hosting-server.md) | A VPS or EC2 with Docker Compose and Caddy, sign-in providers, AWS CloudFormation, artifacts in S3, backups. |
 | [A site on Azure Container Apps](hosting-azure.md) | No server and no disk to look after, in your Azure subscription: Postgres, Blob Storage, a managed identity. |
 | [A site on Cloudflare](hosting-cloudflare.md) | No server to look after: a Worker, D1 and Durable Objects. |
 | [Connecting your computers and agents](connecting-agents.md) | Connecting a computer, publishing, publishing by itself, install-time presets per agent app, remote MCP, dashboards' data. |
