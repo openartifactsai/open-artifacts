@@ -1,6 +1,6 @@
 {
   "name": "@openartifactsai/whiteboard-core",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "private": true,
   "type": "module",
   "description": "The Whiteboard artifact model: element schema and normalization, the document codec, geometry, arrows, hand-drawn ink, history, view context and the live sync engine.",
@@ -9,9 +9,9 @@
     "./offline-merge": "./src/text/offline-merge.ts"
   },
   "dependencies": {
-    "@openartifactsai/live-store": "0.43.5",
-    "@openartifactsai/protocol": "0.43.5",
-    "@openartifactsai/wasm-wb-geom": "0.43.5"
+    "@openartifactsai/live-store": "0.43.6",
+    "@openartifactsai/protocol": "0.43.6",
+    "@openartifactsai/wasm-wb-geom": "0.43.6"
   },
   "license": "Apache-2.0"
 }

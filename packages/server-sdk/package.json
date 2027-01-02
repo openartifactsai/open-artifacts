@@ -1,6 +1,6 @@
 {
   "name": "@openartifactsai/server-sdk",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "private": true,
   "type": "module",
   "description": "Shared code for Open Artifacts type servers: the server skeleton, the Type API client, LAN sharing and a minimal WebSocket server.",
@@ -36,12 +36,12 @@
     "./chrome": "./src/chrome.ts"
   },
   "dependencies": {
-    "@openartifactsai/protocol": "0.43.5"
+    "@openartifactsai/protocol": "0.43.6"
   },
   "devDependencies": {
-    "@openartifactsai/editor-kit": "0.43.5",
-    "@openartifactsai/runtime": "0.43.5",
-    "@openartifactsai/ui": "0.43.5"
+    "@openartifactsai/editor-kit": "0.43.6",
+    "@openartifactsai/runtime": "0.43.6",
+    "@openartifactsai/ui": "0.43.6"
   },
   "engines": {
     "node": ">=22.18"

@@ -6,7 +6,7 @@
   "summary": "A free HTML page with the runtime capabilities you declare: a tool, a mini game, an explainer page, or a translated copy of a web page.",
   "artifactTitle": "Untitled page",
   "category": "Pages",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "formatVersion": "0.1.0",
   "skill": "SKILL.md",
   "intents": ["other", "web page", "webpage", "html page", "interactive page", "widget", "mini game", "explainer page", "translate a web page", "rebuild a web page", "copy of a web page", "页面", "网页", "小工具", "小游戏", "解释页", "翻译网页", "网页翻译", "复刻网页", "重建网页"],

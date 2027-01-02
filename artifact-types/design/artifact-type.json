@@ -6,7 +6,7 @@
   "summary": "A canvas of live HTML artboards: screens, pages, components and prototypes.",
   "artifactTitle": "Untitled design",
   "category": "Design",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "formatVersion": "0.1.0",
   "skill": "SKILL.md",
   "intents": ["design", "mockup", "prototype", "ui", "landing page"],

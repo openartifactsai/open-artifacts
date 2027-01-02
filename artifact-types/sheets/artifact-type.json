@@ -6,7 +6,7 @@
   "summary": "A shared spreadsheet: cells, formulas, formats, tables and charts.",
   "artifactTitle": "Untitled sheet",
   "category": "Data",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "formatVersion": "0.1.0",
   "skill": "SKILL.md",
   "intents": ["spreadsheet", "sheet", "sheets", "workbook", "tracker", "budget", "table", "financial model"],

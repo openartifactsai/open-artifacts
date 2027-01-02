@@ -6,7 +6,7 @@
   "summary": "A living doc: tabs of rich text people and the agent write, comment on and suggest edits to together.",
   "artifactTitle": "Untitled doc",
   "category": "Documents",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "formatVersion": "0.1.0",
   "skill": "SKILL.md",
   "intents": ["document", "doc", "report", "proposal", "memo", "notes"],

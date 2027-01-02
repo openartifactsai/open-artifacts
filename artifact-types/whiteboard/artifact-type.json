@@ -6,7 +6,7 @@
   "summary": "A shared whiteboard for brainstorms, diagrams, retros and planning.",
   "artifactTitle": "Untitled board",
   "category": "Collaboration",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "formatVersion": "0.1.0",
   "skill": "SKILL.md",
   "intents": ["whiteboard", "brainstorm", "diagram", "sticky notes", "retro", "flowchart", "mind map", "storyboard"],

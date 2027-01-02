@@ -8,6 +8,27 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.43.6] - 2027-01-02
+
+Terminal prompts accept `y` again, and self-hosted sites can store artifacts in S3.
+
+### Added
+
+- Set `OA_ARTIFACTS_URL` to `s3://bucket/folder` to store artifacts in S3. The host checks conditional writes at
+  startup and retries interrupted transfers and conflicting writes.
+
+### Fixed
+
+- Typing `y` at a terminal confirmation now proceeds with sharing, moving a folder and other actions.
+- On phones, the keyboard no longer covers the Docs selection toolbar or a new comment on a hosted site.
+  Slides panels also adjust to the available height.
+- Design keeps the selection outline without showing “You is editing” for an unnamed owner.
+- The page article action has a shorter title that fits in the action list.
+
+### Integrators
+
+- The Shell sends `page_cover` to tell editors how much of their frame the keyboard covers across origins.
+
 ## [0.43.5] - 2027-01-01
 
 Desktop can update its runtime independently, and pages can send articles with animated SVGs to WeChat.
@@ -2328,6 +2349,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.43.6]: https://github.com/openartifactsai/open-artifacts/compare/v0.43.5...v0.43.6
 [0.43.5]: https://github.com/openartifactsai/open-artifacts/compare/v0.43.4...v0.43.5
 [0.43.4]: https://github.com/openartifactsai/open-artifacts/compare/v0.43.3...v0.43.4
 [0.43.3]: https://github.com/openartifactsai/open-artifacts/compare/v0.43.2...v0.43.3

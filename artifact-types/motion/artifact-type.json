@@ -6,7 +6,7 @@
   "summary": "Make short animated films, adjust scenes and save the film as MP4 or GIF.",
   "artifactTitle": "Untitled motion",
   "category": "Media",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "formatVersion": "0.1.0",
   "skill": "SKILL.md",
   "intents": ["motion", "animation", "motion graphics", "video", "animated video", "explainer video", "promo video", "product video", "title sequence", "gif", "screen recording", "animated story", "video editing", "keyframe animation"],

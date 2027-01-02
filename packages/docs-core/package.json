@@ -1,6 +1,6 @@
 {
   "name": "@openartifactsai/docs-core",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "private": true,
   "type": "module",
   "description": "The Docs type's model, free of DOM and React: blocks and characters with stable ids, the edit ops and their guards, markdown in and out, link anchors, suggestions and their decisions, version history rows and the export source.",
@@ -8,8 +8,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@openartifactsai/live-store": "0.43.5",
-    "@openartifactsai/protocol": "0.43.5"
+    "@openartifactsai/live-store": "0.43.6",
+    "@openartifactsai/protocol": "0.43.6"
   },
   "devDependencies": {
     "marked": "16.4.2"

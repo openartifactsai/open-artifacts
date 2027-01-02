@@ -6,7 +6,7 @@
   "summary": "A presentation deck: flexible-ratio slides with charts, diagrams, animations, speaker notes, PowerPoint/PDF import and a presenter.",
   "artifactTitle": "Untitled deck",
   "category": "Presentations",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "formatVersion": "0.1.0",
   "skill": "SKILL.md",
   "intents": ["slides", "deck", "presentation", "pitch deck", "talk"],

@@ -1,6 +1,6 @@
 {
   "name": "pi-open-artifacts",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "description": "Open Artifacts in Pi: the Artifact, ArtifactData and ArtifactComments tools, comments on artifact pages waking the Pi session that made them, the open-artifacts skill, and /open-artifacts <type or template> to make a new one.",
   "private": true,
   "type": "module",
@@ -27,9 +27,9 @@
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {
-    "@openartifactsai/cli": "0.43.5",
-    "@openartifactsai/harness-kit": "0.43.5",
-    "@openartifactsai/protocol": "0.43.5"
+    "@openartifactsai/cli": "0.43.6",
+    "@openartifactsai/harness-kit": "0.43.6",
+    "@openartifactsai/protocol": "0.43.6"
   },
   "engines": {
     "node": ">=22.19"

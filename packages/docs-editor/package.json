@@ -1,6 +1,6 @@
 {
   "name": "@openartifactsai/docs-editor",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "private": true,
   "type": "module",
   "description": "The Docs artifact editor: tabs of rich text with tables, code, pictures and chips, comments, an agent's suggestions to accept or reject, find and replace, version history, imports and exports.",
@@ -9,11 +9,11 @@
     "dev": "vite"
   },
   "dependencies": {
-    "@openartifactsai/docs-core": "0.43.5",
-    "@openartifactsai/editor-kit": "0.43.5",
-    "@openartifactsai/export-kit": "0.43.5",
-    "@openartifactsai/runtime": "0.43.5",
-    "@openartifactsai/ui": "0.43.5",
+    "@openartifactsai/docs-core": "0.43.6",
+    "@openartifactsai/editor-kit": "0.43.6",
+    "@openartifactsai/export-kit": "0.43.6",
+    "@openartifactsai/runtime": "0.43.6",
+    "@openartifactsai/ui": "0.43.6",
     "gemoji": "8.1.0",
     "highlight.js": "11.11.1",
     "katex": "0.16.27",
@@ -33,7 +33,7 @@
   },
   "license": "Apache-2.0",
   "devDependencies": {
-    "@openartifactsai/type-server": "0.43.5",
+    "@openartifactsai/type-server": "0.43.6",
     "@types/katex": "0.16.7"
   }
 }

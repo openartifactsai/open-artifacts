@@ -1,6 +1,6 @@
 {
   "name": "@openartifactsai/design-editor",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "private": true,
   "type": "module",
   "description": "The Design artifact editor: an infinite canvas of live HTML artboards with notes, inspector, tweaks and agent requests.",
@@ -9,15 +9,15 @@
     "dev": "vite"
   },
   "dependencies": {
-    "@openartifactsai/canvas-engine": "0.43.5",
-    "@openartifactsai/dc": "0.43.5",
-    "@openartifactsai/design-core": "0.43.5",
-    "@openartifactsai/design-system-core": "0.43.5",
-    "@openartifactsai/editor-kit": "0.43.5",
-    "@openartifactsai/export-kit": "0.43.5",
-    "@openartifactsai/runtime": "0.43.5",
-    "@openartifactsai/ui": "0.43.5",
-    "@openartifactsai/wasm-export": "0.43.5",
+    "@openartifactsai/canvas-engine": "0.43.6",
+    "@openartifactsai/dc": "0.43.6",
+    "@openartifactsai/design-core": "0.43.6",
+    "@openartifactsai/design-system-core": "0.43.6",
+    "@openartifactsai/editor-kit": "0.43.6",
+    "@openartifactsai/export-kit": "0.43.6",
+    "@openartifactsai/runtime": "0.43.6",
+    "@openartifactsai/ui": "0.43.6",
+    "@openartifactsai/wasm-export": "0.43.6",
     "dom-to-svg": "^0.12.2"
   },
   "license": "Apache-2.0"

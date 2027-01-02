@@ -6,7 +6,7 @@
   "summary": "Live dashboards and reports with charts and tables you can filter, inspect and share by card.",
   "artifactTitle": "Untitled dashboard",
   "category": "Data",
-  "version": "0.43.5",
+  "version": "0.43.6",
   "formatVersion": "0.1.0",
   "skill": "SKILL.md",
   "intents": ["dashboard", "data", "report", "metrics", "kpi", "scorecard", "chart", "data visualization"],
