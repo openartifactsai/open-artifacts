@@ -92,6 +92,7 @@ async function startOrca({ cli, workspaces, context }) {
   const calls = [];
   const said = [];
   const logs = [];
+  const turnedAway = [];
   let host = orcaHost(handlers);
   const state = { locale: 'en', theme: 'light', shell: true, settings: { cliPath: cli }, context };
   const nothing = { dispose() {} };
@@ -127,7 +128,10 @@ async function startOrca({ cli, workspaces, context }) {
       const gone = new AbortController();
       response.on('close', () => gone.abort());
       try {
-        return json({ result: await host.request(body.name, body.input, { signal: gone.signal }) });
+        const result = await host.request(body.name, body.input, { signal: gone.signal });
+        // A route the page needs and the worker's table lacks: nothing else would show it.
+        if (result?.failed === 'refused') turnedAway.push(result.message);
+        return json({ result });
       } catch (error) {
         return json({ error: { code: error.code ?? 'internal_error', message: error.message, retryAfterMs: error.retryAfterMs } });
       }
@@ -145,6 +149,7 @@ async function startOrca({ cli, workspaces, context }) {
     calls,
     said,
     logs,
+    turnedAway,
     address: `http://127.0.0.1:${server.address().port}/${entry}?rev=1`,
     get host() {
       return host;
@@ -152,7 +157,7 @@ async function startOrca({ cli, workspaces, context }) {
     /** What is counted starts again: the limits are per 10 seconds, and each test opens the page anew. */
     fresh() {
       host = orcaHost(handlers);
-      calls.length = said.length = 0;
+      calls.length = said.length = turnedAway.length = 0;
     },
     close: () => (server.closeAllConnections(), new Promise((done) => server.close(done))),
   };
@@ -175,13 +180,14 @@ describe("the library on Orca's left rail", { skip: skip() }, () => {
     return page;
   }
   /** The page kept to what Orca allows, all the way. */
-  async function done(page) {
+  async function done(page, turnedAway = []) {
     assert.deepEqual(await page.evaluate('window.__violations ?? []'), [], 'nothing was asked of the network');
     assert.deepEqual(ctx.app.host.refused, [], 'Orca refused nothing');
+    assert.deepEqual(ctx.app.turnedAway, turnedAway, 'the worker takes every call the page makes');
     await page.close();
     ctx.page = null;
   }
-  const card = (title) => `[...document.querySelectorAll('.oa-card')].find((el) => el.textContent.includes(${JSON.stringify(title)}))`;
+  const card = (title) => `[...document.querySelectorAll('.oa-card')].find((el) => el.querySelector('.oa-name')?.textContent === ${JSON.stringify(title)})`;
   const button = (text) => `[...document.querySelectorAll('button, a, [role=menuitem], [role=tab]')].find((el) => el.textContent.trim() === ${JSON.stringify(text)})`;
   const ran = () => (fs.existsSync(ctx.ran) ? fs.readFileSync(ctx.ran, 'utf8').trim().split('\n').filter(Boolean) : []);
   const until = async (check, what) => {
@@ -360,6 +366,73 @@ describe("the library on Orca's left rail", { skip: skip() }, () => {
     assert.ok(kept.equals(Buffer.from(new Uint8Array(size).map((_, at) => (at * 31) % 256))));
     // What is not the page's to call stays with the worker.
     assert.match(await page.evaluate(`fetch('/api/open-artifacts.tools.call', { method: 'POST', body: '{}' }).then((r) => 'answered ' + r.status, (error) => error.message)`), /does not call POST tools\.call/);
+    await done(page, ['The library page does not call POST tools.call.']);
+  });
+
+  it("the rest of a card's menu, a folder, and every section of Settings go through the worker", T, async () => {
+    const page = await open();
+    const at = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+    const item = (text) => `[...document.querySelectorAll('.oa-menu [role=menuitem]')].find((el) => el.textContent.startsWith(${JSON.stringify(text)}))`;
+    const menu = async (title, text) => {
+      await page.press1(`${card(title)}.parentElement.querySelector('[aria-haspopup=menu]')`);
+      await page.seen(`!!${item(text)}`);
+      await page.press1(item(text));
+    };
+    const titles = async () => (await ctx.call('artifacts')).artifacts.map((one) => one.title);
+
+    // A copy (of a doc with something in it), deleted, and put back.
+    await ctx.call('artifacts.blank', { id: ctx.ids['Field guide'] });
+    await menu('Field guide', 'Duplicate');
+    await until(async () => (await titles()).filter((title) => title.includes('Field guide')).length === 2, 'no copy');
+    const copy = (await titles()).find((title) => title.includes('Field guide') && title !== 'Field guide');
+    await page.seen(`!!${card(copy)}`);
+    await menu(copy, 'Delete');
+    await page.seen(`!!${at('[role=dialog] [data-danger=true]')}`);
+    await page.press1(at('[role=dialog] [data-danger=true]'));
+    await page.seen(`!${card(copy)} && !!${at('.oa-toast-undo')}`);
+    assert.ok(!(await titles()).includes(copy));
+    await page.press1(button('Undo'));
+    await page.seen(`!!${card(copy)}`);
+
+    // Share opens the artifact with its panel.
+    fs.rmSync(ctx.ran, { force: true });
+    await menu('Field guide', 'Share');
+    await until(() => ran().some((line) => line.startsWith('tab create')), 'Share opened nothing');
+    assert.match(ran().at(-1), new RegExp(`/a/${ctx.ids['Field guide']}\\?panel=share`));
+
+    await menu('Field guide', 'Save as template');
+    await page.seen(`!!${at('[data-testid=save-template-id]')}`);
+    await page.evaluate(`${at('[data-testid=save-template-id]')}.select()`);
+    await page.type('field-guide');
+    await page.press1(at('[data-testid=save-template-submit]'));
+    await page.seen(`!!${at('[data-testid=save-template-done]')}`);
+    await page.press1(`${at('[data-testid=save-template-dialog]')}.querySelector('[data-primary=true]')`);
+
+    // A folder, and the artifact moved into it.
+    await page.press1(button('New'));
+    await page.seen(`!!${at('.oa-menu [data-testid=new-folder]')}`);
+    await page.press1(at('.oa-menu [data-testid=new-folder]'));
+    await page.seen(`!!${at('[data-testid=folder-name-dialog] input')}`);
+    await page.type('Research');
+    await page.press1(`${at('[data-testid=folder-name-dialog]')}.querySelector('[data-primary=true]')`);
+    await until(async () => (await ctx.call('folders')).folders.some((folder) => folder.name === 'Research'), 'no folder');
+    const folder = (await ctx.call('folders')).folders.find((one) => one.name === 'Research').id;
+    await menu(copy, 'Move to');
+    await page.seen(`!!${at(`.oa-move-item[data-folder-id="${folder}"]`)}`);
+    await page.press1(at(`.oa-move-item[data-folder-id="${folder}"]`));
+    await until(async () => (await ctx.call('artifacts')).artifacts.find((one) => one.title === copy).folderId === folder, 'not moved');
+
+    await page.press1(button('Settings'));
+    await page.seen(`document.querySelectorAll('.oa-set-nav-item').length > 4`);
+    const sections = await page.evaluate(`[...document.querySelectorAll('.oa-set-nav-item')].map((el) => el.dataset.section)`);
+    for (const section of sections) {
+      await page.press1(at(`.oa-set-nav-item[data-section="${section}"]`));
+      await page.seen(`!!${at(`[data-settings-section="${section}"]`)}`);
+      // What the section reads is asked for.
+      await new Promise((next) => setTimeout(next, 250));
+    }
+    await page.press1(button('Templates'));
+    await page.seen(`${at('[data-testid=gallery-cards]')}?.textContent.includes('Field guide')`);
     await done(page);
   });
 
