@@ -24,6 +24,7 @@
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { LocateFixed } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { keyboardRoom, watchVisibleRoom } from '@openartifactsai/runtime';
 import { DEFAULT_TEXT_PROFILE, MAX_TEXT_CHARS, anchorTitle, elementAnchor, elementAnchorId, textProfileForElement, type InlineToken } from '@openartifactsai/whiteboard-core';
 import { markCoverage, markDisabledReason, type RichTextItem } from '../elements/mark-across.ts';
 import {
@@ -110,26 +111,31 @@ function selectOnMount(input: HTMLInputElement | null): void {
 }
 
 /**
- * While the link field shows a problem under it, lifts the bar holding it
- * above an on-screen keyboard that would cover it (as far as the top of
- * the page allows).
+ * While a link is typed in it, lifts the bar above an on-screen keyboard
+ * that would cover it or the problem shown under its field (as far as the
+ * top of what shows allows).
  */
 function useBarAboveKeyboard(field: { readonly current: HTMLInputElement | null }, open: boolean): void {
   useEffect(() => {
     const bar = field.current?.closest<HTMLElement>('[data-wb-format-bar]');
-    const view = window.visualViewport;
-    if (!open || !bar || !view) return;
+    if (!open || !bar) return;
     const place = (): void => {
       bar.style.removeProperty('translate');
+      const shown = keyboardRoom();
+      if (shown === null) return;
       const box = bar.getBoundingClientRect();
-      const covered = box.bottom + 8 - (view.offsetTop + view.height);
-      const lift = Math.min(Math.max(0, covered), Math.max(0, box.top - 8));
+      const lift = Math.min(Math.max(0, box.bottom + 8 - shown.bottom), Math.max(0, box.top - 8 - shown.top));
       if (lift > 0) bar.style.translate = `0 ${-lift}px`;
     };
+    // The problem under the field makes the bar taller.
+    const resized = new ResizeObserver(place);
+    resized.observe(bar);
+    const watching = new AbortController();
+    watchVisibleRoom(place, watching.signal);
     place();
-    view.addEventListener('resize', place);
     return () => {
-      view.removeEventListener('resize', place);
+      resized.disconnect();
+      watching.abort();
       bar.style.removeProperty('translate');
     };
   }, [field, open]);
@@ -219,7 +225,7 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
   const [linking, setLinking] = useState<Linking | null>(null);
   const hintId = useId();
   const field = useRef<HTMLInputElement | null>(null);
-  useBarAboveKeyboard(field, linking !== null && linking.bad !== '');
+  useBarAboveKeyboard(field, linking !== null);
   // Whether the last press while linking was outside the link field.
   const pressedAway = useRef(false);
   const pickingSection = useRef(false);

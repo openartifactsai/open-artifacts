@@ -12,7 +12,7 @@ import { givesWayTo, panelToggleAnnouncement, panelView } from './panel-view.ts'
 import { panelContent, usePanels, type PanelEntry } from './registry.ts';
 import { UndoMenu } from './UndoMenu.tsx';
 import { useKeyFocus } from './key-focus.ts';
-import { SHEET_OPENS_AT, clearedSheetHeight, sheetHeight, useKeyboardCover, useNarrowWindow } from './sheet.ts';
+import { SHEET_OPENS_AT, clearedSheetHeight, sheetHeight, useKeyboardCover, useNarrowWindow, useShownHeight } from './sheet.ts';
 import { TWEAKS_PANEL } from '../tweaks/panel-id.ts';
 import { captureDrag } from '../objects/press.ts';
 import { CLOSE_PANEL, RESIZE_SHEET } from './words.ts';
@@ -104,7 +104,7 @@ function Frame({ id, title, children }: { id: string; title: string; children: R
   const listOpen = useComments((s) => s.listOpen);
   const narrow = useNarrowWindow();
   const cover = useKeyboardCover();
-  const room = (typeof window === 'undefined' ? 800 : window.innerHeight) - cover;
+  const room = useShownHeight();
   const [wanted, setWanted] = useState<number | null>(null);
   const box = useRef<HTMLElement>(null);
   const clears = useClearsKeyboard(box, cover > 0, narrow);

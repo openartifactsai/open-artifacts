@@ -4,6 +4,7 @@ import { isComposingKey } from '@openartifactsai/ui';
 import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { LoaderCircle, Sparkles, X } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
+import { cardTop, useKeyboard } from '../app/keyboard.ts';
 import { currentView } from '../editor/format.ts';
 import { useHeldReason } from '../offline/held.ts';
 import { closeBlankCard, fillAllBlanks, fillBlankWith, findBlanks, keepBlankAsText, useBlanks } from './blanks.ts';
@@ -36,6 +37,8 @@ export function BlanksCard(): ReactNode {
     };
   }, [active]);
 
+  // Placed again as the keyboard comes and goes.
+  useKeyboard();
   const view = currentView();
   if (!active || !view) return null;
   const totalBlanks = findBlanks(view.state.doc).length;
@@ -48,7 +51,7 @@ export function BlanksCard(): ReactNode {
       className="fixed z-40 flex min-w-56 max-w-72 flex-col gap-1.5 p-2.5 text-[13px] shadow-chrome-popup"
       style={{
         left: Math.max(12, Math.min(window.innerWidth - 300, active.rect.left)),
-        top: Math.min(window.innerHeight - 220, active.rect.bottom + 6),
+        top: cardTop(active.rect.bottom + 6, 220),
       }}
     >
       <div className="flex items-center justify-between gap-2">

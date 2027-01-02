@@ -64,13 +64,30 @@ export function visibleRoom(view: Window = window): VisibleRoom {
 /** A viewport this much shorter than its window has a keyboard under it, px. A scroll bar at the foot takes less. */
 const KEYBOARD_LEAST = 30;
 
-/** Whether an on-screen keyboard is open over one of the windows around. */
+/**
+ * How tall a window is under any keyboard. Safari takes the way it has moved the page up off `innerHeight`, down to
+ * hardly more than what shows, and leaves the height of the page's own window as it was.
+ */
+function fullHeight({ innerHeight, document }: Window): number {
+  // A page in quirks mode tells how long it is there.
+  return document.compatMode === 'CSS1Compat' ? Math.max(innerHeight, document.documentElement.clientHeight) : innerHeight;
+}
+
+/** Whether an on-screen keyboard is open over one of the windows around, as far as they can be read. */
 function keyboardUp(view: Window): boolean {
   for (const { window: at } of windowsAround(view)) {
     const viewport = at.visualViewport;
-    if (viewport && viewport.scale === 1 && at.innerHeight - viewport.height > KEYBOARD_LEAST) return true;
+    if (viewport && viewport.scale === 1 && fullHeight(at) - viewport.height > KEYBOARD_LEAST) return true;
   }
   return false;
+}
+
+/**
+ * What an on-screen keyboard leaves of a window, or null without one: then a page scrolled partly out of sight in the
+ * page around it counts as shown.
+ */
+export function keyboardRoom(view: Window = window): VisibleRoom | null {
+  return told.top > 0 || told.bottom > 0 || keyboardUp(view) ? visibleRoom(view) : null;
 }
 
 /**

@@ -6,6 +6,7 @@ import { BookPlus, CheckCheck, EyeOff, ListChecks, SpellCheck, Undo2, X } from '
 import { undo } from '../editor/edit-history.ts';
 import { suggestingNow } from '../suggest/mode.ts';
 import { type ReactNode, useEffect } from 'react';
+import { cardTop, useKeyboard } from '../app/keyboard.ts';
 import { currentView } from '../editor/format.ts';
 import { useDocs } from '../app/store.ts';
 import { applyAllQuickFixes, applySpellingFix, fixesMade, spellingIssuesOf } from './plugin.ts';
@@ -59,6 +60,8 @@ export function SpellingFixCard(): ReactNode {
     };
   }, [active]);
 
+  // Placed again as the keyboard comes and goes.
+  useKeyboard();
   const view = currentView();
   const totalIssues = view ? spellingIssuesOf(view).length : 0;
 
@@ -72,7 +75,7 @@ export function SpellingFixCard(): ReactNode {
           className="fixed z-40 flex min-w-48 max-w-64 flex-col gap-1.5 p-2 text-[13px] shadow-chrome-popup"
           style={{
             left: Math.max(12, Math.min(window.innerWidth - 268, active.rect.left)),
-            top: Math.min(window.innerHeight - 180, active.rect.bottom + 6),
+            top: cardTop(active.rect.bottom + 6, 180),
           }}
         >
           <div className="flex items-center justify-between gap-2 px-1">

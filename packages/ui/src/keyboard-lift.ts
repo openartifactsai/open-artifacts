@@ -7,6 +7,7 @@
  * Dialogs in the middle of the window make room their own way
  * (`dialog-room.ts`).
  */
+import { watchVisibleRoom } from '@openartifactsai/runtime/visible-room';
 import { DIALOG_EDGE_PX, TYPING_FIELD, measureKeyboardRoom, type KeyboardRoom } from './dialog-room.ts';
 
 /** A lifted popup is never held shorter than this, pixels. */
@@ -45,11 +46,10 @@ function liftablePopupOf(field: Element): { popup: HTMLElement; box: HTMLElement
   return popup && box?.hasAttribute('data-side') ? { popup, box } : null;
 }
 
-/** Watches a page's focus and visual viewport and lifts popups as the module note says; returns a function that stops. */
+/** Watches a page's focus and the room a keyboard leaves it, and lifts popups as the module note says; returns a function that stops. */
 export function watchKeyboardLift(doc: Document): () => void {
   const view = doc.defaultView;
-  const viewport = view?.visualViewport;
-  if (!view || !viewport) return () => undefined;
+  if (!view) return () => undefined;
   let lifted: { popup: HTMLElement; box: HTMLElement; lift: number; room: number; stop(): void } | null = null;
 
   const drop = (): void => {
@@ -96,15 +96,13 @@ export function watchKeyboardLift(doc: Document): () => void {
 
   const onFocusIn = (): void => update(true);
   const onChange = (): void => update(false);
-  doc.addEventListener('focusin', onFocusIn);
-  view.addEventListener('blur', onChange);
-  viewport.addEventListener('resize', onChange);
-  viewport.addEventListener('scroll', onChange);
+  const watching = new AbortController();
+  const { signal } = watching;
+  doc.addEventListener('focusin', onFocusIn, { signal });
+  view.addEventListener('blur', onChange, { signal });
+  watchVisibleRoom(onChange, signal, view);
   return () => {
-    doc.removeEventListener('focusin', onFocusIn);
-    view.removeEventListener('blur', onChange);
-    viewport.removeEventListener('resize', onChange);
-    viewport.removeEventListener('scroll', onChange);
+    watching.abort();
     drop();
   };
 }

@@ -1,7 +1,56 @@
 /** A dialog's room around an on-screen keyboard, and keeping the focused field in view. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { DIALOG_EDGE_PX, DIALOG_ROOM_MIN_PX, dialogPlacement, fieldScrollDelta } from '../src/dialog-room.ts';
+import { takePageCover } from '@openartifactsai/runtime/visible-room';
+import { DIALOG_EDGE_PX, DIALOG_ROOM_MIN_PX, dialogPlacement, fieldScrollDelta, measureKeyboardRoom } from '../src/dialog-room.ts';
+
+/** A window `height` px tall, its own viewport `shows` px of it, in a frame `frameTop` px down `outer`. */
+function windowOf({ height, shows = height, offsetTop = 0, outer, frameTop = 0 }: { height: number; shows?: number; offsetTop?: number; outer?: Window; frameTop?: number }): Window {
+  const view = {
+    innerHeight: height,
+    scrollY: 0,
+    visualViewport: { height: shows, offsetTop, pageTop: offsetTop, scale: 1 },
+    document: { compatMode: 'CSS1Compat', documentElement: { clientHeight: height } },
+    frameElement: outer ? { getBoundingClientRect: () => ({ top: frameTop }) } : null,
+    parent: outer as unknown,
+  };
+  view.parent ??= view;
+  return view as unknown as Window;
+}
+
+describe('measureKeyboardRoom', () => {
+  it('is what a window of its own shows over a keyboard', () => {
+    assert.equal(measureKeyboardRoom(windowOf({ height: 800 })), null);
+    assert.deepEqual(measureKeyboardRoom(windowOf({ height: 800, shows: 460, offsetTop: 40 })), { offset: 40, visible: 460 });
+  });
+
+  it('is known in a frame, whose own viewport stays full height', () => {
+    const outer = windowOf({ height: 800, shows: 460 });
+    assert.deepEqual(measureKeyboardRoom(windowOf({ height: 760, outer, frameTop: 40 })), { offset: 0, visible: 420 });
+  });
+
+  it('is known in a frame of another origin, where the page around it says what is covered', () => {
+    const view = windowOf({ height: 630 });
+    try {
+      // Read on an iPad on its side: the keyboard just up, then the page moved up for the field.
+      takePageCover({ top: 0, bottom: 428 });
+      assert.deepEqual(measureKeyboardRoom(view), { offset: 0, visible: 202 });
+      assert.ok(dialogPlacement(measureKeyboardRoom(view)), 'a dialog has room there');
+      // The same with two tabs in Safari, whose row of tabs takes its part.
+      const tabs = measureKeyboardRoom(windowOf({ height: 584 }));
+      assert.deepEqual(tabs, { offset: 0, visible: 156 });
+      assert.ok(dialogPlacement(tabs), 'and there');
+      takePageCover({ top: 171, bottom: 217 });
+      assert.deepEqual(measureKeyboardRoom(view), { offset: 171, visible: 242 });
+      // The bar of keys an iPad shows for a keyboard of its own takes little.
+      takePageCover({ top: 0, bottom: 60 });
+      assert.equal(measureKeyboardRoom(view), null);
+    } finally {
+      takePageCover({});
+    }
+    assert.equal(measureKeyboardRoom(view), null);
+  });
+});
 
 describe('dialogPlacement', () => {
   it('centres the dialog in what the keyboard leaves, clear of both safe areas', () => {

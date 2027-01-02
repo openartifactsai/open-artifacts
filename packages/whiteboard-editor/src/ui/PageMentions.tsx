@@ -12,6 +12,7 @@
  * card.
  */
 
+import { keyboardRoom } from '@openartifactsai/runtime';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from 'react';
 import { Shapes } from 'lucide-react';
 import {
@@ -66,6 +67,21 @@ const keepFocus = (event: SyntheticEvent): void => event.preventDefault();
 function placeBy(box: DOMRect, width: number, height: number, above = box.bottom + PANEL_GAP + height > window.innerHeight - BOTTOM_ROOM): CSSProperties {
   const left = Math.max(8, Math.min(box.left, window.innerWidth - width - 8));
   return above ? { left, bottom: window.innerHeight - box.top + PANEL_GAP } : { left, top: box.bottom + PANEL_GAP };
+}
+
+/** The list of pages, its width and its height at the most. */
+const LIST_SIZE = [260, 290] as const;
+/** Over an on-screen keyboard the list is made no shorter than this. */
+const LIST_LEAST = 120;
+
+/** Where the list of pages goes by the `@` at `box`: over an on-screen keyboard on the side with more room, when it does not fit below. */
+function placeList(box: DOMRect): CSSProperties {
+  const shown = keyboardRoom();
+  if (shown === null) return placeBy(box, ...LIST_SIZE);
+  const over = box.top - PANEL_GAP - shown.top - 8;
+  const under = shown.bottom - 8 - box.bottom - PANEL_GAP;
+  const above = under < LIST_SIZE[1] && over > under;
+  return { ...placeBy(box, ...LIST_SIZE, above), maxHeight: Math.max(LIST_LEAST, above ? over : under) };
 }
 
 /** An `@` being typed: the editor, the text node and offset of the `@`, what follows it, and where the `@` is drawn. */
@@ -254,7 +270,7 @@ export function PageMentionPicker(): ReactNode {
       aria-label={PAGE_MESSAGES.mention}
       data-wb-chrome=""
       className="wb-mentions"
-      style={placeBy(mention.box, 260, 290)}
+      style={placeList(mention.box)}
       onPointerDown={keepFocus}
       onMouseDown={keepFocus}
     >

@@ -4,6 +4,7 @@
  * while something the bar opened is up, the words staying selected.
  */
 
+import { keyboardRoom, watchVisibleRoom } from '@openartifactsai/runtime';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { surfaceRef } from '../canvas/surface.ts';
 import { clickHasNoPress } from '../lib/assistive-click.ts';
@@ -27,9 +28,7 @@ function wordsSelected(): Selection | null {
 /** Where the bar may stand: under the bars at the top of the board, above an on-screen keyboard. */
 function barRoom(): ScreenSpan {
   const board = surfaceRef.current?.getBoundingClientRect();
-  const view = window.visualViewport;
-  const top = view?.offsetTop ?? 0;
-  const bottom = top + (view?.height ?? window.innerHeight);
+  const { top, bottom } = keyboardRoom() ?? { top: 0, bottom: window.innerHeight };
   return {
     top: Math.max(top, (board?.top ?? 0) + useCamera.getState().insets.top),
     bottom: Math.min(bottom, board?.bottom ?? bottom),
@@ -98,7 +97,7 @@ export function useSelectionMenuShift(bar: RefObject<HTMLElement | null>, typing
     const { signal } = stop;
     const again = (): void => recheck.current();
     document.addEventListener('selectionchange', again, { signal });
-    window.visualViewport?.addEventListener('resize', again, { signal });
+    watchVisibleRoom(again, signal);
     strip.addEventListener(
       'click',
       (event) => {

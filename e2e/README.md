@@ -1135,6 +1135,9 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 
 - The real host at `http://localhost:<port>`, each artifact framed from its own origin (`http://<id>.content.localhost:<port>`), where an editor cannot read the app's window. The keyboard is not there: the app window's visual viewport is made shorter, as a browser does for one.
 - A doc at 390 × 844 on a touch screen (#251): the toolbar of selected words sits on the keyboard, follows a page that the browser moved up, and goes back to the foot without the keyboard; **Comment** opens the new comment on the keyboard too. The same after the editor loads again while the keyboard is up.
+- The doc also has the menu of a typed `/` and the fixes of a typo inside what shows, and on a tablet the whole dialog of **Embed a video link**, which goes back to the middle without the keyboard. On a tablet its insert tools stand on the keyboard, under the line being written, and stay at the foot of the page where hardly anything shows.
+- A board on a phone: the box of a comment written low on it is above the keyboard, also after the window is moved up the way Safari does it (its `innerHeight` shrinks with the scroll), and goes back; so do the popover of **Line thickness**, the list of pages for an `@`, and, on a tablet, the text's bar while a link is typed in it, with what is wrong with the address.
+- A film at 600 × 844, with a field of the scene's properties focused: the side panel stands on the keyboard with the field in sight.
 - A deck, with a field of its properties panel focused: the editor ends at the keyboard with the field in sight, and gets its room back.
 
 **Harness compatibility** (`harness-compat.test.mjs`; the Chrome cases are skipped, and say so, with `--no-browser`)

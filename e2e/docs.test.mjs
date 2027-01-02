@@ -6921,6 +6921,16 @@ describePart(2, `${TYPE} in Chrome: Ask Agent as a comment on an agent chip`, { 
       assert.ok(await page.waitFor(dock, 10000), 'no prompt under the empty doc');
       await clickInEditor(page, `[...document.querySelectorAll('[data-testid="ask-dock"] button')].find(b => b.textContent.trim() === 'Write a first draft')`);
       const field = `${dock}?.querySelector('input')`;
+      const cover = height => page.evaluate(`(() => {
+        const now = ${height ?? 'innerHeight'};
+        Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => now });
+        visualViewport.dispatchEvent(new Event('resize'));
+        return now - document.querySelector('iframe[name="open-artifacts-shell"]').getBoundingClientRect().top;
+      })()`);
+      const visible = await cover(480);
+      assert.ok(await page.waitFor(`${dock}?.getBoundingClientRect().bottom <= ${visible}`, 3000), 'the prompt is behind the on-screen keyboard');
+      await cover(null);
+      assert.ok(await page.waitFor(`${dock}?.getBoundingClientRect().bottom > ${visible}`, 3000), 'the prompt did not follow the keyboard down');
       assert.ok(await page.waitFor(`${field}?.value === 'Write a first draft of a doc about ' && document.activeElement === ${field}`, 3000), 'the suggestion did not fill the prompt');
       await page.cdp('Input.insertText', { text: 'the winter timetable' });
       await page.press('Enter');

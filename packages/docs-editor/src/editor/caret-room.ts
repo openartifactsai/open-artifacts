@@ -1,10 +1,12 @@
 /**
- * Inside another artifact's page that asked for the writing tools, the toolbar at the foot lies over the last lines of
- * a pane that is only as tall as that page made it: the line being written keeps clear of it.
+ * The line being written keeps clear of the toolbar at the foot where that lies over the last lines there are to see:
+ * in a pane only as tall as another artifact's page made it (one that asked for the writing tools), and on top of an
+ * on-screen keyboard.
  */
 import type { EditorView } from 'prosemirror-view';
 import { inCard } from '../app/embedded.ts';
 import { useHost } from '../app/host.ts';
+import { footLift, readKeyboard } from '../app/keyboard.ts';
 
 /** Room kept between the line being written and the toolbar. */
 export const CARET_GAP = 12;
@@ -16,10 +18,10 @@ export function scrollToClear(caretBottom: number, footTop: number, gap = CARET_
 
 /**
  * The editor's `handleScrollToSelection`: scrolls the caret clear of the toolbar at the foot and says so, or leaves
- * the scrolling to the editor (anywhere but a writing embed, and whenever the caret is clear already).
+ * the scrolling to the editor (anywhere but a writing embed or over a keyboard, and whenever the caret is clear already).
  */
 export function keepCaretClear(view: EditorView): boolean {
-  if (!inCard || !useHost.getState().writing) return false;
+  if (!(inCard && useHost.getState().writing) && !footLift(readKeyboard())) return false;
   const foot = document.querySelector('[data-doc-foot]');
   const scroller = view.dom.closest<HTMLElement>('[data-doc-scroll]');
   if (!foot || !scroller) return false;

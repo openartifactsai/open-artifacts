@@ -3,6 +3,7 @@ import { isDeviceFont, themeCssVars, themeTypographyCss } from '@openartifactsai
 import { keepPageScale } from '@openartifactsai/editor-kit';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { editorActions } from './app/actions.ts';
+import { footLift, useKeyboard } from './app/keyboard.ts';
 import { useDisplay, useDocs } from './app/store.ts';
 import { FOOT_ROOM, FootBar, useFootShown } from './chrome/FootBar.tsx';
 import { PageBar } from './chrome/PageBar.tsx';
@@ -66,6 +67,7 @@ function DocShell(): ReactNode {
   const footShown = useFootShown();
   const phoneMode = usePhoneModeShown();
   const docked = useSelbarSignals(state => state.docked);
+  const lift = footLift(useKeyboard());
   const zoom = useZoomFactor();
   const fitting = useZoom(state => state.zoom === 'fit');
   const area = useRef<HTMLDivElement>(null);
@@ -92,7 +94,7 @@ function DocShell(): ReactNode {
       {typography && <style>{typography}</style>}
       <TopBar />
       <PageBar />
-      <div ref={area} className="relative flex min-h-0 flex-1" style={{ '--doc-foot': footShown || phoneMode || docked ? FOOT_ROOM : '0px' } as CSSProperties}>
+      <div ref={area} className="relative flex min-h-0 flex-1" style={{ '--doc-foot': `${(footShown || docked || (phoneMode && !lift) ? FOOT_ROOM : 0) + lift}px` } as CSSProperties}>
         <TabsFrame>
           <Slot name="aside" />
           <TabsCard />

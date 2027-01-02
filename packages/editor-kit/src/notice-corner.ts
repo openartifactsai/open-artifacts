@@ -7,7 +7,7 @@
  */
 
 import { create } from 'zustand';
-import { MAX_TOAST_PLACE } from '@openartifactsai/runtime';
+import { keyboardRoom, MAX_TOAST_PLACE, watchVisibleRoom } from '@openartifactsai/runtime';
 import {
   NOTICE_ROOM_MIN,
   TOP_TOOLBAR_REACH,
@@ -205,10 +205,11 @@ function startCorner(doc: Document, view: Window & typeof globalThis, parts: Not
     const width = root.clientWidth;
     const height = root.clientHeight;
     const rtl = style.direction === 'rtl';
+    const room = keyboardRoom(view);
     const area: CornerView = {
       width,
       height,
-      safeTop: px(style.getPropertyValue('--notice-safe-top')),
+      safeTop: Math.max(px(style.getPropertyValue('--notice-safe-top')), room?.top ?? 0),
       safeSide: Math.max(px(style.getPropertyValue('--notice-safe-left')), px(style.getPropertyValue('--notice-safe-right'))),
     };
     const boxOf = (element: Element): CornerBox => {
@@ -218,8 +219,7 @@ function startCorner(doc: Document, view: Window & typeof globalThis, parts: Not
     const boxes = (selector: string | null): CornerBox[] => chrome(selector).map(boxOf).filter((box) => box.bottom > box.top);
 
     const list = [...notices].filter(shown).sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-    const visual = view.visualViewport;
-    const keyboard = visual === null ? 0 : Math.max(0, view.innerHeight - visual.height - visual.offsetTop);
+    const keyboard = room === null ? 0 : Math.max(0, view.innerHeight - room.bottom);
     const cover = Math.max(
       px(style.getPropertyValue('--notice-safe-bottom')),
       keyboard,
@@ -307,7 +307,7 @@ function startCorner(doc: Document, view: Window & typeof globalThis, parts: Not
   };
   for (const type of ['transitionend', 'animationend']) doc.addEventListener(type, settled, { capture: true, signal: controller.signal });
   for (const type of ['focusin', 'focusout']) doc.addEventListener(type, () => request(1), { signal: controller.signal });
-  view.visualViewport?.addEventListener('resize', () => request(1), { signal: controller.signal });
+  watchVisibleRoom(() => request(1), controller.signal, view);
   root.setAttribute(NOTICE_CORNER_ATTRIBUTE, '');
   press.place();
   request(0);

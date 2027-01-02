@@ -16,7 +16,7 @@ import { uiFormat, uiText } from './language.ts';
 import { uiLocale } from '../language.ts';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type UIEvent, type WheelEvent } from 'react';
 import { CARET_REACH, isComposingKey, useControlLabels } from '@openartifactsai/ui';
-import type { AgentSessionInfo, CommentMessage, CommentThread } from '@openartifactsai/runtime';
+import { keyboardRoom, watchVisibleRoom, type AgentSessionInfo, type CommentMessage, type CommentThread, type VisibleRoom } from '@openartifactsai/runtime';
 import { type AuthorColor, useAuthorColor } from './author-colors.tsx';
 import { Avatar, Button, cn, Icon, initials, Menu, MenuItems, MenuPopup, RobotGlyph, Tooltip, type MenuItemSpec } from './cds/cds.tsx';
 import { Actions, Comment, CommentCard, DeleteConfirm, EditField, MoreMenu, Replies, ReplyField, ResolveAction, useLayerMenu, type WorkingState } from './cds/comment-card.tsx';
@@ -503,6 +503,36 @@ function toolbarBoxes(card: HTMLElement): CardBox[] {
 }
 
 
+/** What an on-screen keyboard leaves of the surface while the focus is in the card, in the layer's pixels; null without one. */
+function useRoomOverKeyboard(ref: RefObject<HTMLElement | null>): VisibleRoom | null {
+  const [room, setRoom] = useState<VisibleRoom | null>(null);
+  useLayoutEffect(() => {
+    const card = ref.current;
+    const view = card?.ownerDocument.defaultView;
+    if (!card || !view) return undefined;
+    // The layer draws in a shadow root: the document only knows that the focus is somewhere in it.
+    const root = card.getRootNode() as Document | ShadowRoot;
+    const measure = (): void => {
+      const shown = card.contains(root.activeElement) ? keyboardRoom(view) : null;
+      const origin = Math.round(card.offsetParent?.getBoundingClientRect().top ?? 0);
+      const next = shown && { top: shown.top - origin, bottom: shown.bottom - origin };
+      setRoom((was) => (was?.top === next?.top && was?.bottom === next?.bottom ? was : next));
+    };
+    // The focus has left one element and not reached the next while `focusout` is heard.
+    const left = (event: FocusEvent): void => {
+      if (!(event.relatedTarget instanceof Node && card.contains(event.relatedTarget))) setRoom(null);
+    };
+    const watching = new AbortController();
+    const { signal } = watching;
+    measure();
+    card.addEventListener('focusin', measure, { signal });
+    card.addEventListener('focusout', left, { signal });
+    watchVisibleRoom(measure, signal, view);
+    return () => watching.abort();
+  }, [ref]);
+  return room;
+}
+
 /** Where a card `width` wide stands from its corner, before it is kept on the surface. */
 function cornerLeft({ x, align }: CardCorner, width: number): number {
   if (align === 'right') return x - width;
@@ -520,6 +550,7 @@ export function CommentPopover({ pin, corner, viewport, width: own = CARD_WIDTH,
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  const overKeyboard = useRoomOverKeyboard(ref);
   const at: CardCorner = corner ?? { x: EDGE, y: EDGE };
   const byPin = pin !== undefined && corner === undefined;
   const standsBy: Span = byPin ? { left: pin.left, width: pin.width ?? PIN } : { left: at.x, width: 0 };
@@ -556,6 +587,12 @@ export function CommentPopover({ pin, corner, viewport, width: own = CARD_WIDTH,
       const allowed = [{ left, top }, ...(before >= EDGE ? [{ left: before, top }] : [])];
       ({ left, top } = beside ?? leastCovering(allowed, card, marks, place));
     }
+  }
+  if (overKeyboard !== null) {
+    const highest = overKeyboard.top + EDGE;
+    const lowest = overKeyboard.bottom - EDGE;
+    if (maxHeight !== undefined) maxHeight = Math.min(maxHeight, Math.max(CARD_MIN_ROOM, lowest - highest));
+    top = Math.max(highest, Math.min(top, lowest - height));
   }
   const drawn: Span = { left, width };
   if (edges.moved) {

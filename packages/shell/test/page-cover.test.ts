@@ -15,7 +15,7 @@ describe('what an on-screen keyboard covers of the page, as the Shell tells it',
     viewport = Object.assign(new EventTarget(), { pageTop: 0, height: 800, scale: 1 });
     frame = { getBoundingClientRect: () => ({ top: 40, bottom: 800 }) } as unknown as Element;
     said = [];
-    const view = Object.assign(new EventTarget(), { innerHeight: 800, scrollY: 0, visualViewport: viewport, frameElement: null });
+    const view = Object.assign(new EventTarget(), { innerHeight: 800, scrollY: 0, document: { compatMode: 'CSS1Compat', documentElement: { clientHeight: 800 } }, visualViewport: viewport, frameElement: null });
     cover = createPageCover({ frame: () => frame, toPage: (message) => said.push(message) }, view as unknown as Window);
   });
 

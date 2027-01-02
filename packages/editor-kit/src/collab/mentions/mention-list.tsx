@@ -10,6 +10,7 @@
 import { uiFormat, uiText } from '../language.ts';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { keyboardRoom } from '@openartifactsai/runtime';
 import { isComposingKey } from '@openartifactsai/ui';
 import {
   applyMention,
@@ -304,8 +305,9 @@ function MentionList({
     const view = el.ownerDocument.defaultView!;
     const point = caretBox(el, at);
     const height = Math.min(LIST_MAX_HEIGHT, box.scrollHeight);
-    const above = point.top - OFFSET - EDGE;
-    const below = view.innerHeight - (point.top + OFFSET) - EDGE;
+    const shown = keyboardRoom(view) ?? { top: 0, bottom: view.innerHeight };
+    const above = point.top - OFFSET - EDGE - shown.top;
+    const below = shown.bottom - (point.top + OFFSET) - EDGE;
     const left = Math.max(EDGE, Math.min(point.left, view.innerWidth - LIST_WIDTH - EDGE));
     const next = above >= height || above >= below
       ? { left, bottom: view.innerHeight - (point.top - OFFSET), maxHeight: Math.min(LIST_MAX_HEIGHT, Math.max(0, above)) }

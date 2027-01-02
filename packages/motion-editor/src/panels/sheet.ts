@@ -3,6 +3,7 @@
  * is dragged taller or shorter by its handle, and rides above a phone's on-screen keyboard.
  */
 
+import { keyboardRoom, watchVisibleRoom, type VisibleRoom } from '@openartifactsai/runtime';
 import { useSyncExternalStore } from 'react';
 
 /** Narrower than this, the panel is a sheet. */
@@ -30,28 +31,32 @@ export function useNarrowWindow(): boolean {
   return useSyncExternalStore(watchNarrow, isNarrow, () => false);
 }
 
-/** How much of the window's foot an on-screen keyboard covers, in px (0 with none). */
-export function keyboardCover(view: Pick<VisualViewport, 'height' | 'offsetTop'> | null, windowHeight: number): number {
-  if (view === null) return 0;
-  return Math.max(0, Math.round(windowHeight - (view.height + view.offsetTop)));
+/** How much of the window's foot an on-screen keyboard covers, in px, from what it leaves (null: there is none). */
+export function keyboardCover(room: VisibleRoom | null, windowHeight: number): number {
+  return room === null ? 0 : Math.max(0, windowHeight - room.bottom);
 }
 
-function watchViewport(change: () => void): () => void {
-  const view = typeof visualViewport === 'undefined' ? null : visualViewport;
-  if (view === null) return () => undefined;
-  view.addEventListener('resize', change);
-  view.addEventListener('scroll', change);
-  return () => {
-    view.removeEventListener('resize', change);
-    view.removeEventListener('scroll', change);
-  };
+function watchRoom(change: () => void): () => void {
+  const watching = new AbortController();
+  watchVisibleRoom(change, watching.signal);
+  return () => watching.abort();
 }
 
-const coverNow = (): number => keyboardCover(typeof visualViewport === 'undefined' ? null : visualViewport, typeof window === 'undefined' ? 0 : window.innerHeight);
+const coverNow = (): number => keyboardCover(keyboardRoom(), window.innerHeight);
 
 /** The px an on-screen keyboard covers at the foot of the window, kept up to date. */
 export function useKeyboardCover(): number {
-  return useSyncExternalStore(watchViewport, coverNow, () => 0);
+  return useSyncExternalStore(watchRoom, coverNow, () => 0);
+}
+
+function heightNow(): number {
+  const room = keyboardRoom();
+  return room === null ? window.innerHeight : room.bottom - room.top;
+}
+
+/** The px of the window's height that show over an on-screen keyboard (all of them without one), kept up to date. */
+export function useShownHeight(): number {
+  return useSyncExternalStore(watchRoom, heightNow, () => 800);
 }
 
 /** With the focus in it and an on-screen keyboard up, the sheet takes at most this much of the room left, and never less than {@link SHEET_CLEARED_LEAST_PX}. */

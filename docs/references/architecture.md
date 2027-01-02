@@ -3274,4 +3274,9 @@ the room from the runtime's `visibleRoom()` (`visible-room.ts`), which goes up t
 page with an origin of its own (a site's, or one opened over remote access) cannot read its Shell's window, so the
 Shell says how much of the frame's top and foot is covered (`page_cover`, from `page-cover.ts`): when it changes, and to
 each document that loads under a keyboard. It reaches one Shell up: where a page of another origin frames the Shell
-itself, neither can tell. Docs' toolbar of selected words and new comment, and a deck's panels, use it.
+itself, neither can tell. Whatever places something by `innerHeight` or its own `visualViewport` asks it too, or
+`keyboardRoom()`, which is null without a keyboard: the dialogs and popovers of `packages/ui` (`dialog-room.ts`,
+`keyboard-lift.ts`), the comment card, its list of names and the notice corner (`packages/editor-kit`), Docs' toolbar of
+selected words, new comment, typing menus, word cards and the foot of its page (the insert tools and what stands on them,
+`--doc-foot`), a deck's panels, Motion's side panel and popups, and the
+whiteboard's and Design's text bars.

@@ -16,7 +16,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { cli } from './lib/cli.mjs';
-import { clickInPage, inFramedPage, tabPoint } from './lib/host-page.mjs';
+import { clickInPage, clickOn, COMMENTS_BUTTON, inFramedPage, inFrameLayer, tabPoint } from './lib/host-page.mjs';
 import { until } from './lib/http.mjs';
 import { ownerSession } from './lib/mcp-host.mjs';
 import { browserOff, install, removeTmp, repoRoot, tmpDir, typePath } from './lib/target.mjs';
@@ -25,6 +25,7 @@ const T = { timeout: 120000 };
 const MAIN = path.join(repoRoot, 'packages', 'host', 'src', 'node', 'main.ts');
 const IGNORE = [/favicon\.ico/];
 const PHONE = [390, 844];
+const TABLET = [820, 1180];
 /** What shows of the app's window over the keyboard, px. */
 const OVER_KEYBOARD = 460;
 const shots = screenshots();
@@ -32,7 +33,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function skip() {
   if (browserOff || !findChrome()) return 'no browser (E2E_BROWSER=0 or no Chrome)';
-  const missing = ['dist/daemon/shell/index.html', 'dist/server/editors/docs/index.html', 'dist/server/editors/slides/index.html', 'dist/server/support.js']
+  const editors = ['docs', 'slides', 'whiteboard', 'motion'].map(type => `dist/server/editors/${type}/index.html`);
+  const missing = ['dist/daemon/shell/index.html', ...editors, 'dist/server/support.js']
     .map(file => path.join(repoRoot, file))
     .concat(path.join(typePath('docs'), 'scripts/cli.mjs'))
     .filter(file => !fs.existsSync(file));
@@ -66,6 +68,24 @@ describe('an on-screen keyboard over an editor of a site', { skip: skip() }, () 
       v: 5, lists: 'css', title: 'Boxes', order: ['boxes'], cover: 'boxes', createdOnFiles: { v: 1, at: '2026-11-15T00:00:00Z' }, sections: {}, faces: {}, designSystems: [],
     }));
     fs.writeFileSync(path.join(deck, 'project/slides/boxes.html'), '<section id="boxes" style="background:#ffffff">\n  <div style="position:absolute;left:200px;top:200px;width:400px;height:300px;background:#cc3333"></div>\n</section>\n');
+    const makeBoard = (name, files) => {
+      const board = path.join(tmp, name);
+      for (const [file, data] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(path.join(board, 'db', file)), { recursive: true });
+        fs.writeFileSync(path.join(board, 'db', `${file}.json`), JSON.stringify(data));
+      }
+      return board;
+    };
+    const board = makeBoard('board', {
+      'board/meta': { v: 1, title: 'Board', order: ['line', 'words'] },
+      'elements/line': { type: 'stroke', x: 100, y: 100, points: [0, 0, 40, 30, 80, 10, 120, 60], color: 'purple', width: 4 },
+      'elements/words': { type: 'text', x: 100, y: 320, w: 260, text: 'Words to link', size: 'body' },
+    });
+    const pages = makeBoard('pages', {
+      'board/meta': { v: 1, title: 'Pages', order: ['words'] },
+      'board/pages': { pages: Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`p${i + 1}`, { name: `Page ${i + 1}`, at: i + 1 }])) },
+      'elements/words': { type: 'text', x: 100, y: 320, w: 260, text: 'See', size: 'body' },
+    });
 
     const port = await freePort();
     ctx.app = `http://localhost:${port}`;
@@ -77,7 +97,7 @@ describe('an on-screen keyboard over an editor of a site', { skip: skip() }, () 
       assert.equal(done.status, 0, `import failed: ${done.stderr}`);
       return /as (art_[0-9a-z]+)/.exec(done.stdout)[1];
     };
-    ctx.ids = { docs: imported(doc), slides: imported(deck) };
+    ctx.ids = { docs: imported(doc), slides: imported(deck), whiteboard: imported(board), pages: imported(pages), motion: imported(path.join(repoRoot, 'test-artifacts/motion/entrances')) };
     let log = '';
     ctx.host = spawn(process.execPath, [MAIN, 'serve'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     ctx.host.stdout.on('data', chunk => (log += chunk));
@@ -116,12 +136,64 @@ describe('an on-screen keyboard over an editor of a site', { skip: skip() }, () 
     const frame = document.querySelector('iframe[name="open-artifacts-shell"]').getBoundingClientRect();
     return { top: Math.max(0, top - frame.top), bottom: Math.min(frame.height, top + now - frame.top) };
   })()`);
+  /**
+   * The same as Safari does it: it scrolls the page up by `moved` px, and takes that off the window's `innerHeight`, which
+   * then is hardly more than what shows. The Shell's page is not long enough to scroll here, so its frame is moved.
+   */
+  const safariMoves = (page, height, moved) => page.evaluate(`(() => {
+    const tall = document.documentElement.clientHeight - ${moved};
+    window.beforeSafari ??= ['innerHeight', 'scrollY'].map(name => [name, Object.getOwnPropertyDescriptor(window, name)]);
+    for (const [on, name, value] of [[window, 'innerHeight', tall], [window, 'scrollY', ${moved}], [visualViewport, 'pageTop', ${moved}], [visualViewport, 'height', ${height}]])
+      Object.defineProperty(on, name, { configurable: true, get: () => value });
+    const shown = document.querySelector('iframe[name="open-artifacts-shell"]');
+    shown.style.translate = '0 ${-moved}px';
+    visualViewport.dispatchEvent(new Event('resize'));
+    const frame = shown.getBoundingClientRect();
+    return { top: Math.max(0, -frame.top), bottom: Math.min(frame.height, ${height} - frame.top) };
+  })()`);
+  /** Undoes `safariMoves`; the keyboard stays. */
+  const safariMovesBack = page => page.evaluate(`(() => {
+    for (const [name, was] of window.beforeSafari) Object.defineProperty(window, name, was);
+    document.querySelector('iframe[name="open-artifacts-shell"]').style.translate = '';
+  })()`);
   const box = (page, element) => inFramedPage(page, `(r => r ? { top: r.top, bottom: r.bottom } : null)((${element})?.getBoundingClientRect())`);
   /** Waits until `element` ends at `bottom` in the editor's window; where it was last, when it does not. */
   const endsAt = async (page, element, bottom, what) => {
     let at = null;
     assert.ok(await until(async () => (at = await box(page, element)) && Math.abs(at.bottom - bottom) <= 1, 5000), `${what}: ${JSON.stringify({ expected: bottom, at })}`);
     return at;
+  };
+
+  /** Waits until `read` answers with a box inside `room`; where it was last, when it does not. */
+  const isWithin = async (read, room, what) => {
+    let at = null;
+    const inside = async () => (at = await read()) && at.top >= room.top && at.bottom <= room.bottom;
+    assert.ok(await until(inside, 5000), `${what}: ${JSON.stringify({ room, at })}`);
+    return at;
+  };
+  /** Where `read` finds a box once it has come to rest (a dialog grows as it opens). */
+  const atRest = async read => {
+    let at = null;
+    const same = async () => {
+      const was = at;
+      await sleep(150);
+      at = await read();
+      return at && was && at.top === was.top && at.bottom === was.bottom;
+    };
+    assert.ok(await until(same, 5000), 'it does not come to rest');
+    return at;
+  };
+  /** An editor on a touch screen of `size`. */
+  const openTouch = async (id, ready, size) => {
+    const page = await ctx.browser.load('about:blank', { ignore: IGNORE });
+    await page.cdp('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: true });
+    await page.cdp('Page.navigate', { url: `${ctx.app}/a/${id}` });
+    assert.ok(await until(() => inFramedPage(page, `!!(${ready})`), 30000), `the editor did not load: ${ready}`);
+    await page.cdpFrames('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    assert.ok(await until(() => inFramedPage(page, `matchMedia('(pointer: coarse)').matches && innerWidth === ${size[0]}`), 10000), 'the editor is not on a touch screen');
+    // As `load` does, for what settles after the page shows (the board's first fit).
+    await sleep(500);
+    return page;
   };
 
   describe('a doc on a phone', () => {
@@ -131,10 +203,7 @@ describe('an on-screen keyboard over an editor of a site', { skip: skip() }, () 
     const paragraph = n => `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent === 'Intro paragraph ${n}.')`;
 
     const openDoc = async () => {
-      const page = await ctx.browser.load(`${ctx.app}/a/${ctx.ids.docs}`, { ready: `document.querySelector('.doc-text p')`, ignore: IGNORE });
-      await page.cdp('Emulation.setDeviceMetricsOverride', { width: PHONE[0], height: PHONE[1], deviceScaleFactor: 1, mobile: true });
-      await page.cdpFrames('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-      assert.ok(await until(() => inFramedPage(page, `matchMedia('(pointer: coarse)').matches && innerWidth === ${PHONE[0]}`), 10000), 'the editor is not on a touch screen');
+      const page = await openTouch(ctx.ids.docs, `document.querySelector('.doc-text p')`, PHONE);
       assert.ok(!(await page.evaluateAll('location.origin')).every(origin => origin === ctx.app), 'the editor is on the app\u2019s own origin');
       return page;
     };
@@ -199,6 +268,220 @@ describe('an on-screen keyboard over an editor of a site', { skip: skip() }, () 
         await page.close();
       }
     });
+  });
+
+  // Found with issue #251: the rest of what makes room for a keyboard read the editor's own window too.
+  it('has the whole box of a comment written low on a board above the keyboard', T, async () => {
+    const page = await openTouch(ctx.ids.whiteboard, `document.querySelector('#wb-line')`, PHONE);
+    try {
+      await clickOn(page, COMMENTS_BUTTON, 'Comments');
+      await page.click(...(await tabPoint(page, [190, 600])));
+      const card = () => inFrameLayer(page, `(r => r ? { top: r.top, bottom: r.bottom } : null)(layer.querySelector('[data-comment-card]')?.getBoundingClientRect())`);
+      assert.ok(await until(async () => (await card())?.top > 400, 10000), `no comment box low on the board: ${JSON.stringify(await card())}`);
+      const resting = await atRest(card);
+      await isWithin(card, await keyboard(page, OVER_KEYBOARD), 'the comment box is behind the keyboard');
+      await shots(page, 'site-board-keyboard-comment.png');
+      await isWithin(card, await safariMoves(page, OVER_KEYBOARD, PHONE[1] - OVER_KEYBOARD - 10), 'the comment box is not in what Safari shows');
+      await safariMovesBack(page);
+      await keyboard(page, null);
+      assert.ok(await until(async () => Math.abs((await card()).top - resting.top) <= 1, 5000), `the comment box did not go back: ${JSON.stringify({ resting, now: await card() })}`);
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('has a popover with a field above the keyboard', T, async () => {
+    const page = await openTouch(ctx.ids.whiteboard, `document.querySelector('#wb-line')`, PHONE);
+    try {
+      const at = await inFramedPage(page, `(() => { const hit = document.querySelector('#wb-line .wb-hit'); const p = hit.getPointAtLength(hit.getTotalLength() / 2); const m = hit.getScreenCTM(); return [p.x * m.a + p.y * m.c + m.e, p.x * m.b + p.y * m.d + m.f]; })()`);
+      await page.click(...(await tabPoint(page, at)));
+      await clickInPage(page, `document.querySelector('[data-wb-bar="selection"] button[aria-label="Line thickness"]')`, 'Line thickness');
+      const field = `document.querySelector('input[aria-label="Line thickness"]')`;
+      assert.ok(await until(() => inFramedPage(page, `(${field}?.focus(), document.activeElement === ${field})`), 5000), 'no field for the thickness');
+      const popover = () => box(page, `${field}.closest('[role="dialog"]')`);
+      const resting = await atRest(popover);
+      const frameTop = PHONE[1] - (await inFramedPage(page, 'innerHeight'));
+      await isWithin(popover, await keyboard(page, frameTop + Math.round(resting.bottom) - 20), 'the keyboard covers the popover');
+      await keyboard(page, null);
+      assert.ok(await until(async () => Math.abs((await popover()).top - resting.top) <= 1, 5000), 'the popover did not go back');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  /** Types in the text on a board: a double click on it. */
+  const typeOnBoard = async page => {
+    const at = await tabPoint(page, await inFramedPage(page, `(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('#wb-words').getBoundingClientRect())`));
+    for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount });
+    const text = `document.querySelector('[contenteditable="true"]')`;
+    assert.ok(await until(() => inFramedPage(page, `!!${text} && document.activeElement === ${text}`), 5000), 'the text is not being typed in');
+    return text;
+  };
+
+  it('has the list of pages for an @ on a board in what shows over the keyboard', T, async () => {
+    const page = await openTouch(ctx.ids.pages, `document.querySelector('#wb-words')`, PHONE);
+    try {
+      const text = await typeOnBoard(page);
+      const { bottom } = await box(page, text);
+      const frameTop = PHONE[1] - (await inFramedPage(page, 'innerHeight'));
+      const room = await keyboard(page, frameTop + Math.round(bottom) + 40);
+      await inFramedPage(page, `(getSelection().selectAllChildren(${text}), getSelection().collapseToEnd(), true)`);
+      await page.type(' @');
+      await isWithin(() => box(page, `document.querySelector('.wb-mentions')`), room, 'the list of pages is behind the keyboard');
+      await shots(page, 'site-board-keyboard-pages.png');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('has the bar of a text on a board above the keyboard while a link is typed in it', T, async () => {
+    const page = await openTouch(ctx.ids.whiteboard, `document.querySelector('#wb-words')`, TABLET);
+    try {
+      const text = await typeOnBoard(page);
+      await inFramedPage(page, `(words => { getSelection().setBaseAndExtent(words, 0, words, 5); return true; })(document.createTreeWalker(${text}, NodeFilter.SHOW_TEXT).nextNode())`);
+      await sleep(300);
+      await clickInPage(page, `document.querySelector('[data-wb-format-bar] button[aria-label="Link"]')`, 'Link');
+      const field = `document.querySelector('input[aria-label="Link address"]')`;
+      assert.ok(await until(() => inFramedPage(page, `!!${field} && document.activeElement === ${field}`), 5000), 'no field for the link');
+      const bar = () => box(page, `${field}?.closest('[data-wb-format-bar]')`);
+      const resting = await atRest(bar);
+      const frameTop = TABLET[1] - (await inFramedPage(page, 'innerHeight'));
+      const room = await keyboard(page, frameTop + Math.round(resting.bottom) - 30);
+      await isWithin(bar, room, 'the keyboard covers the bar with the link field');
+      await shots(page, 'site-board-keyboard-link.png');
+      await page.type('no link');
+      await page.press('Enter');
+      assert.ok(await until(async () => inFramedPage(page, `${field}?.getAttribute('aria-invalid') === 'true'`), 5000), 'the address is not refused');
+      await isWithin(bar, room, 'the keyboard covers what is wrong with the address');
+      await keyboard(page, null);
+      assert.ok(await until(async () => Math.abs((await bar()).bottom - resting.bottom) <= 1, 5000), 'the bar did not go back');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('has the menu of a typed slash, and the fixes of a typo, in what shows over the keyboard', T, async () => {
+    const page = await openTouch(ctx.ids.docs, `document.querySelector('.doc-text p')`, PHONE);
+    try {
+      const room = await keyboard(page, OVER_KEYBOARD);
+      const menu = `document.querySelector('[role="listbox"][aria-label="Insert block"]')`;
+      const typeEnd = async (n, typed) => {
+        await inFramedPage(page, `(() => {
+          const text = [...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('Intro paragraph ${n}.')).firstChild;
+          text.parentElement.closest('[contenteditable]').focus({ preventScroll: true });
+          getSelection().collapse(text, text.length);
+          return true;
+        })()`);
+        await sleep(100);
+        await page.type(typed);
+      };
+      const typeAfter = async n => {
+        await typeEnd(n, ' /');
+        await isWithin(() => box(page, menu), room, `the menu is behind the keyboard after paragraph ${n}`);
+        assert.ok((await box(page, menu)).bottom - (await box(page, menu)).top > 90, 'hardly any of the menu shows');
+      };
+      // Low over the keyboard, where the menu stands above the line, and in the middle, where neither side has room for all of it.
+      const low = await inFramedPage(page, `[...document.querySelectorAll('.doc-text p')].findLast(p => p.getBoundingClientRect().bottom < ${room.bottom} - 8).textContent.match(/\\d+/)[0]`);
+      await typeAfter(Number(low));
+      await shots(page, 'site-docs-keyboard-slash.png');
+      await page.press('Escape');
+      await typeAfter(Number(low) - 4);
+      await page.press('Escape');
+      // The fixes of a word typed wrong, low over the keyboard.
+      await typeEnd(Number(low) - 1, ' Teh team.');
+      const typo = `document.querySelector('.doc-text [data-spelling-issue]')`;
+      assert.ok(await until(() => inFramedPage(page, `!!${typo}`), 5000), 'the typo is not marked');
+      await clickInPage(page, typo, 'the typo');
+      await isWithin(() => box(page, `document.querySelector('[data-testid="spelling-fix-card"]')`), room, 'the spelling fixes are behind the keyboard');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('has the insert tools of a doc on a tablet stand on the keyboard, under the line being typed', T, async () => {
+    const page = await openTouch(ctx.ids.docs, `document.querySelector('.doc-text p')`, TABLET);
+    try {
+      const tools = `document.querySelector('[data-doc-foot] [role="group"][aria-label="Insert"]')`;
+      const line = n => `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('Intro paragraph ${n}.'))`;
+      assert.ok(await until(() => inFramedPage(page, `!!${tools}`), 5000), 'no insert tools');
+      const resting = await atRest(() => box(page, tools));
+      const shows = Math.round(TABLET[1] / 2);
+      const room = await keyboard(page, shows);
+      await isWithin(() => box(page, tools), room, 'the insert tools are behind the keyboard');
+      await keyboard(page, null);
+      await endsAt(page, tools, resting.bottom, 'the insert tools did not follow the keyboard down');
+      // Written in first, then the keyboard: the lowest line over it is where the tools go.
+      const low = Number(await inFramedPage(page, `[...document.querySelectorAll('.doc-text p')].findLast(p => p.getBoundingClientRect().bottom < ${room.bottom} - 4).textContent.match(/\\d+/)[0]`));
+      await inFramedPage(page, `(() => {
+        const text = ${line(low)}.firstChild;
+        text.parentElement.closest('[contenteditable]').focus({ preventScroll: true });
+        getSelection().collapse(text, text.length);
+        return true;
+      })()`);
+      const clear = async what => {
+        const at = await atRest(() => box(page, line(low)));
+        const over = await isWithin(() => box(page, tools), room, 'the insert tools are behind the keyboard');
+        assert.ok(at.bottom <= over.top && at.top >= room.top, `${what}: ${JSON.stringify({ line: at, tools: over })}`);
+      };
+      await keyboard(page, shows);
+      await clear('the insert tools cover the line the caret is in');
+      await page.type(' And more.');
+      await clear('the insert tools cover the line being typed');
+      await shots(page, 'site-docs-keyboard-insert.png');
+      // Hardly anything shows: they do not take the last of it.
+      const little = TABLET[1] - (await inFramedPage(page, 'innerHeight')) + 150;
+      await keyboard(page, little);
+      await endsAt(page, tools, resting.bottom, 'the insert tools hide the little that shows');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('has a whole dialog above the keyboard while its field is typed in', T, async () => {
+    const page = await openTouch(ctx.ids.docs, `document.querySelector('.doc-text p')`, TABLET);
+    try {
+      await clickInPage(page, `document.querySelector('button[aria-label="Media"]')`, 'Media');
+      await clickInPage(page, `[...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.trim() === 'Embed a video link')`, 'Embed a video link');
+      const field = `document.querySelector('[role="dialog"] input[aria-label="Video link"]')`;
+      assert.ok(await until(() => inFramedPage(page, `(${field}?.focus(), document.activeElement === ${field})`), 5000), 'no field for the link');
+      const dialog = () => box(page, `${field}.closest('[role="dialog"]')`);
+      const resting = await atRest(dialog);
+      const frameTop = TABLET[1] - (await inFramedPage(page, 'innerHeight'));
+      await isWithin(dialog, await keyboard(page, frameTop + Math.round(resting.bottom) - 60), 'the keyboard covers the foot of the dialog');
+      await shots(page, 'site-docs-keyboard-dialog.png');
+      await keyboard(page, null);
+      assert.ok(await until(async () => Math.abs((await dialog()).top - resting.top) <= 1, 5000), `the dialog did not go back: ${JSON.stringify({ resting, now: await dialog() })}`);
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('has the side panel of a film on a narrow window stand on the keyboard', T, async () => {
+    const page = await openTouch(ctx.ids.motion, `document.querySelector('[data-video-transport]')`, [600, 844]);
+    try {
+      const sheet = `document.querySelector('[data-video-panel-sheet]')`;
+      if (!(await inFramedPage(page, `!!${sheet}`))) await clickInPage(page, `document.querySelector('button[aria-label="Properties"]')`, 'Properties');
+      const field = `${sheet}?.querySelector('input[aria-label="Name"]')`;
+      assert.ok(await until(() => inFramedPage(page, `(f => f ? (f.focus(), true) : false)(${field})`), 15000), 'no Name field for the scene');
+      const foot = await inFramedPage(page, 'innerHeight');
+      await endsAt(page, sheet, foot, 'the panel does not end at the foot of the page');
+      const room = await keyboard(page, OVER_KEYBOARD);
+      await endsAt(page, sheet, room.bottom, 'the panel is behind the keyboard');
+      await isWithin(() => box(page, field), room, 'the field being typed in is behind the keyboard');
+      await shots(page, 'site-motion-keyboard-panel.png');
+      await keyboard(page, null);
+      await endsAt(page, sheet, foot, 'the panel did not follow the keyboard down');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
   });
 
   // Found with issue #251: the same in a deck, whose panels make room for the keyboard.

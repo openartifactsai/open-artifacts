@@ -5,12 +5,17 @@
  * the room changes (the keyboard, or the window resizing) the focused field
  * is scrolled back into view within the dialog.
  */
+import { keyboardRoom, watchVisibleRoom } from '@openartifactsai/runtime/visible-room';
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 
 /** Room left between the dialog and the edges of what can be seen. */
 export const DIALOG_EDGE_PX = 8;
-/** Below this many pixels of visible window the dialog stays where it is. */
-export const DIALOG_ROOM_MIN_PX = 240;
+/**
+ * Below this many pixels of visible window the dialog stays where it is, and
+ * the browser moves the page for the field being typed in. An iPad on its
+ * side leaves a page about 200, and 160 with a row of tabs in the browser.
+ */
+export const DIALOG_ROOM_MIN_PX = 112;
 /** The visible window must be at least this much shorter than the page for a keyboard to count as open. */
 const KEYBOARD_MIN_PX = 120;
 const TOP_EDGE = `calc(${DIALOG_EDGE_PX}px + env(safe-area-inset-top, 0px))`;
@@ -34,13 +39,18 @@ export function dialogPlacement(room: KeyboardRoom | null, anchor: DialogAnchor 
   };
 }
 
-/** The keyboard room of a window, or null when no keyboard covers it (or the page is zoomed). */
+/**
+ * The keyboard room of a window, or null when no keyboard covers it (or the
+ * page is zoomed). A window in a frame has a viewport of its own that stays
+ * full height: there the windows around it tell, or the page that frames it.
+ */
 export function measureKeyboardRoom(view: Window): KeyboardRoom | null {
+  const most = view.document.documentElement.clientHeight - KEYBOARD_MIN_PX;
   const viewport = view.visualViewport;
-  if (!viewport || Math.abs(viewport.scale - 1) > 0.01) return null;
-  const page = view.document.documentElement.clientHeight;
-  if (viewport.height >= page - KEYBOARD_MIN_PX) return null;
-  return { offset: Math.max(0, Math.round(viewport.offsetTop)), visible: Math.round(viewport.height) };
+  if (viewport && Math.abs(viewport.scale - 1) <= 0.01 && viewport.height < most) return { offset: Math.max(0, Math.round(viewport.offsetTop)), visible: Math.round(viewport.height) };
+  const room = keyboardRoom(view);
+  const visible = room === null ? Infinity : room.bottom - room.top;
+  return room !== null && visible < most ? { offset: room.top, visible } : null;
 }
 
 /** A box's top and bottom on screen. */
@@ -118,20 +128,16 @@ export function useDialogRoom(popup: RefObject<HTMLElement | null>, open: boolea
   }, [popup, open]);
   useEffect(() => {
     const view = popup.current?.ownerDocument.defaultView;
-    const viewport = view?.visualViewport;
-    if (!open || (!typing && room === null) || !view || !viewport) return undefined;
+    if (!open || (!typing && room === null) || !view) return undefined;
     const measure = (): void =>
       setRoom((was) => {
         const next = measureKeyboardRoom(view);
         return was?.offset === next?.offset && was?.visible === next?.visible ? was : next;
       });
     measure();
-    viewport.addEventListener('resize', measure);
-    viewport.addEventListener('scroll', measure);
-    return () => {
-      viewport.removeEventListener('resize', measure);
-      viewport.removeEventListener('scroll', measure);
-    };
+    const watching = new AbortController();
+    watchVisibleRoom(measure, watching.signal, view);
+    return () => watching.abort();
   }, [popup, open, typing, room]);
   const placement = open ? dialogPlacement(room, anchor) : undefined;
   const top = placement?.top;

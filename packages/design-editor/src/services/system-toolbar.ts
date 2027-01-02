@@ -4,6 +4,7 @@
  * the bar's menus drops the selection for a moment so the toolbar closes.
  */
 
+import { keyboardRoom, watchVisibleRoom } from '@openartifactsai/runtime';
 import { useEffect, useRef, useState } from 'react';
 import { clearOfSelection, type Band } from '../lib/clear-of-selection.ts';
 import { useCoarsePointer } from './pointer.ts';
@@ -34,11 +35,10 @@ function selectedSpan(): Band | null {
 }
 
 /** The part of the canvas the on-screen keyboard leaves showing. */
-function visibleRoom(bar: Element): Band {
-  const main = bar.closest('main')?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
-  const viewport = window.visualViewport;
-  const top = viewport?.offsetTop ?? 0;
-  return { top: Math.max(main.top, top), bottom: Math.min(main.bottom, top + (viewport?.height ?? window.innerHeight)) };
+function canvasRoom(bar: Element): Band {
+  const shown = keyboardRoom() ?? { top: 0, bottom: window.innerHeight };
+  const main = bar.closest('main')?.getBoundingClientRect() ?? shown;
+  return { top: Math.max(main.top, shown.top), bottom: Math.min(main.bottom, shown.bottom) };
 }
 
 /** Collapses the selection for two frames, unheard by the frame, then puts it back. */
@@ -71,7 +71,7 @@ export function useClearOfSystemToolbar(bar: HTMLElement | null): number {
     const place = () => {
       const current = shifted.current;
       const rect = bar.getBoundingClientRect();
-      const room = visibleRoom(bar);
+      const room = canvasRoom(bar);
       // A bar in use stays put as long as it still shows.
       const inUse = bar.contains(document.activeElement) || bar.querySelector('[aria-expanded="true"]') !== null;
       if (inUse && rect.top >= room.top && rect.bottom <= room.bottom) return;
@@ -101,15 +101,14 @@ export function useClearOfSystemToolbar(bar: HTMLElement | null): number {
     listen();
     // Focus moving into a frame blurs this window.
     window.addEventListener('blur', listen);
-    window.addEventListener('resize', later);
-    window.visualViewport?.addEventListener('resize', later);
+    const watching = new AbortController();
+    watchVisibleRoom(later, watching.signal);
     bar.addEventListener('click', tap, true);
     return () => {
       cancelAnimationFrame(frameRequest);
       heard?.removeEventListener('selectionchange', later);
       window.removeEventListener('blur', listen);
-      window.removeEventListener('resize', later);
-      window.visualViewport?.removeEventListener('resize', later);
+      watching.abort();
       bar.removeEventListener('click', tap, true);
     };
   }, [bar, on]);

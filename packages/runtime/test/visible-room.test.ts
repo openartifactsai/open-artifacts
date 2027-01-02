@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { connectShell } from '../src/shell.ts';
-import { frameCover, takePageCover, visibleRoom, watchVisibleRoom } from '../src/visible-room.ts';
+import { frameCover, keyboardRoom, takePageCover, visibleRoom, watchVisibleRoom } from '../src/visible-room.ts';
 
 interface Fake {
   innerHeight: number;
+  /** The height of the page's own window, when it is not `innerHeight`. */
+  clientHeight?: number;
   scrollY?: number;
   viewport?: { pageTop?: number; height: number; scale?: number };
   /** Where the frame it is in starts in the window around it. */
@@ -15,11 +17,12 @@ interface Fake {
 function windows(...fakes: Fake[]): { view: Window; viewports: EventTarget[] } {
   const viewports: EventTarget[] = [];
   let outer: Window | null = null;
-  for (const { innerHeight, scrollY = 0, viewport, frameTop } of fakes) {
+  for (const { innerHeight, clientHeight = innerHeight, scrollY = 0, viewport, frameTop } of fakes) {
     const visualViewport = Object.assign(new EventTarget(), { pageTop: scrollY, height: innerHeight, scale: 1, ...viewport });
     viewports.push(visualViewport);
     const frameElement = outer && { getBoundingClientRect: () => ({ top: frameTop ?? 0 }) };
-    const view = Object.assign(new EventTarget(), { innerHeight, scrollY, visualViewport, frameElement, parent: outer as unknown });
+    const document = { compatMode: 'CSS1Compat', documentElement: { clientHeight } };
+    const view = Object.assign(new EventTarget(), { innerHeight, scrollY, visualViewport, frameElement, document, parent: outer as unknown });
     view.parent ??= view;
     outer = view as unknown as Window;
   }
@@ -46,6 +49,13 @@ describe('what shows of a window over an on-screen keyboard', () => {
 
   it('is not changed by a pinch zoom', () => {
     assert.deepEqual(visibleRoom(windows({ innerHeight: 800, viewport: { pageTop: 100, height: 400, scale: 2 } }).view), { top: 0, bottom: 800 });
+  });
+
+  it('is asked for with a keyboard alone by what makes room for one', () => {
+    assert.equal(keyboardRoom(windows({ innerHeight: 800 }).view), null);
+    // An editor shown as an embed, its lower half below the window of the page around it.
+    assert.equal(keyboardRoom(windows({ innerHeight: 800 }, { innerHeight: 600, frameTop: 500 }).view), null);
+    assert.deepEqual(keyboardRoom(windows({ innerHeight: 800, viewport: { height: 460 } }, { innerHeight: 760, frameTop: 40 }).view), { top: 0, bottom: 420 });
   });
 
   it('tells of a change in any window around, until it is stopped', () => {
@@ -98,8 +108,10 @@ describe('what shows of a window in a frame of another origin', () => {
     assert.deepEqual(visibleRoom(view), { top: 0, bottom: 420 });
     says({ openArtifacts: 'page_cover', top: 260, bottom: 40 });
     assert.deepEqual(visibleRoom(view), { top: 260, bottom: 720 });
+    assert.deepEqual(keyboardRoom(view), { top: 260, bottom: 720 });
     says({ openArtifacts: 'page_cover', top: 0, bottom: 0 });
     assert.deepEqual(visibleRoom(view), { top: 0, bottom: 760 });
+    assert.equal(keyboardRoom(view), null);
     shell?.dispose();
   });
 
@@ -157,5 +169,11 @@ describe('what is covered of a frame', () => {
     assert.deepEqual(frameCover(frame(40, 800), windows({ innerHeight: 800, viewport: { pageTop: 300, height: 460 } }).view), { top: 260, bottom: 40 });
     // Safari scrolls the page for it: numbers read on an iPhone on its side.
     assert.deepEqual(frameCover(frame(-153, 137), windows({ innerHeight: 137, scrollY: 193, viewport: { pageTop: 193, height: 42 } }).view), { top: 153, bottom: 95 });
+  });
+
+  it('is still told of when Safari has moved the page up so far that its window is hardly taller than what shows', () => {
+    // It takes the way the page moved off `innerHeight`: numbers read on an iPhone, a comment written low on a board.
+    const { view } = windows({ innerHeight: 469, clientHeight: 796, scrollY: 327, viewport: { pageTop: 327, height: 447 } });
+    assert.deepEqual(frameCover(frame(-279, 469), view), { top: 279, bottom: 22 });
   });
 });

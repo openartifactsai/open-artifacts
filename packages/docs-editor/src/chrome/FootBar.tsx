@@ -1,20 +1,25 @@
-/** The toolbar at the foot of the page, for someone who may edit: fonts, inserts, More, and asking the agent. Not on a phone; inside another artifact, only when its page asks for the writing tools. */
+/** The toolbar at the foot of the page, or on an on-screen keyboard, for someone who may edit: fonts, inserts, More, and asking the agent. Not on a phone; inside another artifact, only when its page asks for the writing tools. */
 import { getToolbarKeyTarget, isTextField } from '@openartifactsai/editor-kit';
 import { Card } from '@openartifactsai/editor-kit/react';
 import { isComposingKey } from '@openartifactsai/ui';
-import { type KeyboardEvent, type ReactNode } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect } from 'react';
+import { footLift, useKeyboard } from '../app/keyboard.ts';
 import { PHONE_QUERY, useMedia } from '../app/media.ts';
 import { slotViews } from '../app/slots.ts';
 import { inCard } from '../app/embedded.ts';
 import { useHost } from '../app/host.ts';
 import { useDocs } from '../app/store.ts';
 import { docComments } from '../comments/store.ts';
+import { keepCaretClear } from '../editor/caret-room.ts';
+import { currentView } from '../editor/format.ts';
 import { useSelbarSignals } from '../selbar/watch.ts';
 import { Slot } from './Slot.tsx';
 import { uiText } from '@openartifactsai/ui/language';
 
-/** Room the toolbar takes at the foot of the page, which what else sits there keeps clear of. */
-export const FOOT_ROOM = '56px';
+/** Room the toolbar takes at the foot of the page, px, which what else sits there keeps clear of. */
+export const FOOT_ROOM = 56;
+/** Its place over the foot of the page, px. */
+const FOOT_GAP = 16;
 
 export function useFootShown(): boolean {
   const writable = useDocs(state => state.writable);
@@ -45,9 +50,16 @@ export function FootBar(): ReactNode {
   const marking = docComments.store(state => state.on);
   // As the toolbar for selected words does where it is docked.
   const docked = useSelbarSignals(state => state.docked > 0);
-  if (!shown || marking || docked) return null;
+  const lift = footLift(useKeyboard());
+  const there = shown && !marking && !docked;
+  // It comes up over the line being written, which typing alone would only bring up with the next key.
+  useEffect(() => {
+    const view = there && lift ? currentView() : null;
+    if (view?.hasFocus()) keepCaretClear(view);
+  }, [there, lift]);
+  if (!there) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex justify-center px-4">
+    <div className="pointer-events-none absolute inset-x-0 z-30 flex justify-center px-4" style={{ bottom: FOOT_GAP + lift }}>
       <Card role="toolbar" aria-label={uiText('Page')} className="max-w-full gap-0.5 overflow-x-auto p-1" data-doc-foot="" onKeyDown={moveAlong}>
         <Slot name="foot" />
       </Card>

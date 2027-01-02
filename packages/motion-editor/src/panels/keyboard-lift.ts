@@ -3,8 +3,8 @@
  * and is made no taller than the room left, so the field stays in sight. Dialogs keep themselves in view already.
  */
 
+import { keyboardRoom, watchVisibleRoom } from '@openartifactsai/runtime';
 import { MODAL_DIALOG } from '../layers/press-away.ts';
-import { keyboardCover } from './sheet.ts';
 
 /** A popup (a popover or a menu) whose box moves up. */
 export const LIFTED_POPUP = `[role="dialog"]:not(${MODAL_DIALOG}), [role="menu"]`;
@@ -41,8 +41,6 @@ interface Lift {
 
 /** Watches the keyboard and the focus in `view`, lifting as above; the returned function stops it. */
 export function watchKeyboardLift(view: Window = window): () => void {
-  const viewport = view.visualViewport;
-  if (viewport === null) return () => undefined;
   let lift: Lift | null = null;
   const drop = (): void => {
     if (lift === null) return;
@@ -55,11 +53,11 @@ export function watchKeyboardLift(view: Window = window): () => void {
   };
   const measure = (focusMoved = false): void => {
     if (lift === null) return;
-    if (!lift.box.isConnected) return drop();
-    const cover = keyboardCover(viewport, view.innerHeight);
+    const shown = keyboardRoom(view);
+    if (shown === null || !lift.box.isConnected) return drop();
     const panel = lift.box === lift.scroller;
-    const floor = view.innerHeight - cover - (panel ? 0 : LIFT_GAP_PX);
-    const room = liftRoom(floor, panel ? lift.top : viewport.offsetTop + LIFT_GAP_PX);
+    const floor = shown.bottom - (panel ? 0 : LIFT_GAP_PX);
+    const room = liftRoom(floor, panel ? lift.top : shown.top + LIFT_GAP_PX);
     lift.scroller.style.maxHeight = `${room}px`;
     lift.scroller.style.overflowY = 'auto';
     const by = liftBy(lift.box.getBoundingClientRect().bottom, lift.by, floor);
@@ -72,7 +70,7 @@ export function watchKeyboardLift(view: Window = window): () => void {
     lift.room = room;
   };
   const update = (focusMoved = false): void => {
-    if (keyboardCover(viewport, view.innerHeight) === 0) return drop();
+    if (keyboardRoom(view) === null) return drop();
     const active = view.document.activeElement;
     const holder = takesTyping(active) ? active.closest<HTMLElement>(`${LIFTED_POPUP}, ${LIFTED_PANEL}`) : null;
     if (holder === null) {
@@ -89,15 +87,11 @@ export function watchKeyboardLift(view: Window = window): () => void {
     }
     measure(focusMoved);
   };
-  const onViewport = (): void => update();
-  const onFocus = (): void => update(true);
-  viewport.addEventListener('resize', onViewport);
-  viewport.addEventListener('scroll', onViewport);
-  view.addEventListener('focusin', onFocus);
+  const watching = new AbortController();
+  watchVisibleRoom(() => update(), watching.signal, view);
+  view.addEventListener('focusin', () => update(true), { signal: watching.signal });
   return () => {
-    viewport.removeEventListener('resize', onViewport);
-    viewport.removeEventListener('scroll', onViewport);
-    view.removeEventListener('focusin', onFocus);
+    watching.abort();
     drop();
   };
 }

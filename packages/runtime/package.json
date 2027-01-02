@@ -14,7 +14,8 @@
     "./roles": "./src/roles.ts",
     "./legacy-storage": "./src/legacy-storage.ts",
     "./unused-keys": "./src/unused-keys.ts",
-    "./unused-gestures": "./src/unused-gestures.ts"
+    "./unused-gestures": "./src/unused-gestures.ts",
+    "./visible-room": "./src/visible-room.ts"
   },
   "dependencies": {
     "@openartifactsai/protocol": "0.43.5"

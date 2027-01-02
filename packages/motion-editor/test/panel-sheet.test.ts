@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SHEET_LEAST_PX, keyboardCover, sheetHeight } from '../src/panels/sheet.ts';
 
-test('the keyboard covers what the visual viewport leaves at the foot of the window', () => {
+test('the keyboard covers what shows no more at the foot of the window', () => {
   assert.equal(keyboardCover(null, 800), 0);
-  assert.equal(keyboardCover({ height: 800, offsetTop: 0 }, 800), 0);
-  assert.equal(keyboardCover({ height: 460, offsetTop: 0 }, 800), 340);
-  assert.equal(keyboardCover({ height: 460, offsetTop: 40 }, 800), 300);
+  assert.equal(keyboardCover({ top: 0, bottom: 460 }, 800), 340);
+  assert.equal(keyboardCover({ top: 40, bottom: 500 }, 800), 300);
+  // Safari takes what it moved the page up by off the window's height.
+  assert.equal(keyboardCover({ top: 0, bottom: 480 }, 469), 0);
 });
 
 test('the sheet stays between its least height and most of the room', () => {
