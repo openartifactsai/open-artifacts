@@ -858,7 +858,7 @@ old instructions said. What this computer knows of withdrawn versions is in `<OP
 ### Templates on the home page
 
 The home page (the daemon's page in a browser, the home tab of Open Artifacts Desktop and the library in DeepSeek
-Harness) has a **Templates** tab between **Artifacts** and **Settings** (`/#templates` in a browser). It shows what the
+Harness and Orca) has a **Templates** tab between **Artifacts** and **Settings** (`/#templates` in a browser). It shows what the
 marketplaces and the sites you are connected to offer, with the types you have installed:
 
 - **At the top**: a search (names, summaries, tags, ids); the source the cards come from, a button with a menu: **All

@@ -261,7 +261,7 @@ open-artifacts config set agentAccess protected
 ## 首页上的设置
 
 首页（`open-artifacts open`，或者 daemon 的地址 `http://127.0.0.1:<port>/`）就是作品库页面，和 Open Artifacts Desktop
-的首页标签、DeepSeek Harness 侧边栏里的 Open Artifacts 页面、Antigravity 里的 Open Artifacts 视图是同一个页面。标题
+的首页标签、DeepSeek Harness 和 [Orca](../plugins/orca/README.zh-CN.md#作品库页面) 侧边栏里的 Open Artifacts 页面、Antigravity 里的 Open Artifacts 视图是同一个页面。标题
 下面有三个标签页：**作品**（作品库，搜索、筛选、布局和新建按钮在这一行的右端）、**模板库**（各个市场和你连接的网站提供的
 类型和模板，在这里安装、拿来新建，见[首页上的模板库](custom-types.zh-CN.md#首页上的模板库)）和**设置**。点**设置**，设置就显示在
 同一个位置，标题和标签页都还在；各个分区列在左边（页面窄的时候，比如在侧边面板里，变成上方的一排标签）。点**作品**，
@@ -328,7 +328,7 @@ Windows、Linux 和 Intel Mac 上的 App 不能自己更新：到 [releases](htt
 改动后退出并重新打开 Gemini，在 **Customize → Connectors → Custom apps** 里查看结果。
 
 Orca 的插件由 Orca 自己装，所以它没开时，**安装**、**升级**和**卸载**会先在后台把它打开。Orca 请你批准插件可以做的事时，页面会列出
-这些事来问你，点**批准**才继续。**给其他 Agent 的 Skill** 下面列出每个全局
+这些事来问你，点**批准**才继续。低于 1.4.330 的 Orca 装不了这个插件，这一行会提示你更新 Orca。**给其他 Agent 的 Skill** 下面列出每个全局
 Skill 文件夹（装没装都列）和每个装了 Skill 的项目，各自显示版本，可以安装、升级或卸载；**添加项目…** 一次给多个项目各装一份完整的 Skill
 （默认装在 `.agents/skills`，再从 `.claude/skills` 以及你勾选或添加的其他文件夹放一个指向它的链接），**全部升级** 把所有
 旧版本的副本升到这里的版本。**MCP 服务器** 给出粘贴到 MCP 客户端的配置，按客户端的格式。每一行的状态是一个标签（未安装、

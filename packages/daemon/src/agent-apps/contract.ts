@@ -381,6 +381,7 @@ export const AGENT_CODES = {
   sign_in_first: 'Sign in to {title} first ({command}), then run again.',
   app_not_running: '{title} is not running: open it, then run again.',
   app_signed_out: '{title} is signed out: open it and sign in, then run again.',
+  app_outdated: '{title} {version} is too old for this plugin, which needs {needs}: update {title}, then run again.',
   dsh_desktop_profile: 'Only {title}’s own command line changes its desktop profile, and it was not found.',
   needs_approval: '{title} asks you to approve what the plugin may do ({access}): run again with --approve {fingerprint}.',
   doubao_sign_in: 'Sign in to the Doubao open platform: open {url}, check that it shows {code} and approve, then run this again within 10 minutes.',

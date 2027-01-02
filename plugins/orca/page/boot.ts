@@ -2,9 +2,9 @@
  * Starts Open Artifacts' library page in Orca's main window (`contributes.panels`, `placement: "page"`): the page the
  * daemon's home page, Open Artifacts Desktop and the DSH plugin show (`@openartifactsai/library-page`).
  *
- * In Orca's desktop app only. A browser client of Orca shows a plugin's page without its scripts, and there the plugin
- * runs on the server: this computer's library, and the keys its settings take, are not that page's to handle. So it
- * starts only where Orca gives the page the desktop app's own calls; otherwise the note in index.html stays.
+ * In Orca's desktop app only. A browser client of Orca shows a plugin's page without its scripts, and it may be on
+ * another computer: this computer's library, and the keys its settings take, are not that page's to handle. So it starts
+ * only where Orca gives the page the desktop app's own calls; otherwise the note in index.html stays.
  */
 import { SAID_LANGUAGE_KEY } from '../../../packages/shell/src/lib/language.ts';
 import { ASK, type DaemonStatus } from '../src/wire.ts';

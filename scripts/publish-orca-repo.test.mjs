@@ -29,6 +29,10 @@ function plugin(name, version) {
   mkdirSync(join(dir, '.orca', 'types'), { recursive: true });
   writeFileSync(join(dir, 'orca-plugin.json'), JSON.stringify({ id: 'open-artifacts', version }));
   writeFileSync(join(dir, 'dist', 'main.mjs'), `export const version = '${version}';\n`);
+  // The page on the left rail.
+  mkdirSync(join(dir, 'dist', 'page'), { recursive: true });
+  writeFileSync(join(dir, 'dist', 'page', 'index.html'), '<!doctype html>\n');
+  writeFileSync(join(dir, 'dist', 'page', 'page.js'), '// the page\n');
   writeFileSync(join(dir, '.orca', 'types', 'orca.d.ts'), '// left by orca plugin dev load\n');
   return dir;
 }
@@ -42,7 +46,7 @@ test('commits the build, tags it, and leaves out .orca; a second run changes not
   const first = publish(from, remote, '--version', 'v1.2.3');
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /pushed tag v1\.2\.3/);
-  assert.deepEqual(git(['ls-tree', '-r', '--name-only', 'v1.2.3'], bare).split('\n').sort(), ['dist/main.mjs', 'orca-plugin.json']);
+  assert.deepEqual(git(['ls-tree', '-r', '--name-only', 'v1.2.3'], bare).split('\n').sort(), ['dist/main.mjs', 'dist/page/index.html', 'dist/page/page.js', 'orca-plugin.json']);
 
   const again = publish(from, remote, '--version', '1.2.3');
   assert.equal(again.status, 0, again.stderr);
@@ -70,6 +74,17 @@ test('--dry-run says what would change and pushes nothing', () => {
   git(['init', '-q', '--bare', '-b', 'main', bare], root);
   const run = publish(plugin('four', '2.0.0'), pathToFileURL(bare).href, '--dry-run');
   assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stdout, /dry run: 2 changed path\(s\) for v2\.0\.0/);
+  assert.match(run.stdout, /dry run: 4 changed path\(s\) for v2\.0\.0/);
+  assert.equal(git(['tag'], bare), '');
+});
+
+test('a build without the library page is refused before anything is pushed', () => {
+  const bare = join(root, 'pageless.git');
+  git(['init', '-q', '--bare', '-b', 'main', bare], root);
+  const from = plugin('five', '2.1.0');
+  rmSync(join(from, 'dist', 'page', 'page.js'));
+  const run = publish(from, pathToFileURL(bare).href);
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, /missing plugin file: .*page\.js/);
   assert.equal(git(['tag'], bare), '');
 });

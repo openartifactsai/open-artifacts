@@ -15,8 +15,9 @@
  * an older one); an uninstall `orca plugin uninstall <key> --json`. A plugin that runs code needs the person's approval,
  * bound to that plugin, version, files and access: the first install exits 3 with `approval_required` and the
  * fingerprint, before anything is written, which is `needs_approval`; the person runs it again with `--approve
- * <fingerprint>` (`ActionOptions.approve`). An update that asks for nothing new keeps its approval. Read from Orca's
- * own command line (its `--help` and its code); the install itself was not run here.
+ * <fingerprint>` (`ActionOptions.approve`). An update that asks for nothing new keeps its approval. An Orca older than
+ * the plugin needs (`engines.orca` in its manifest) refuses it, which is `app_outdated`. Read from Orca's own command
+ * line (its `--help` and its code); the install itself was not run here.
  *
  * Installed from another repository (another publisher's key, or a local folder) is another source: an install replaces
  * it only with `--replace`, and uninstalls it once ours is in (so an approval still to give, or a failed install, leaves
@@ -119,7 +120,16 @@ function accessOf(data: Record<string, unknown> | null): string {
   return capabilities.length ? `${execution}: ${capabilities.join(', ')}` : execution;
 }
 
-/** Orca not running, or asking for the person's approval, as the engine's errors. */
+/**
+ * Orca's refusal of a plugin made for a newer Orca (`plugin requires Orca >=1.4.330 (this is 1.4.325)`; it refuses the
+ * whole plugin, before anything is written, so the one installed before stays as it was).
+ */
+function outdated(error: Record<string, unknown> | null): AgentsError | null {
+  const refusal = /requires Orca\s+(?:>=\s*)?v?(\d[\w.-]*)[^()]*\(this is v?([^()\s]+)\)/i.exec(text(error?.message) ?? '');
+  return refusal ? new AgentsError('app_outdated', { title: TITLE, version: refusal[2]!, needs: refusal[1]! }) : null;
+}
+
+/** Orca not running, too old, or asking for the person's approval, as the engine's errors. */
 const checked =
   (io: StepIo) =>
   (run: ExecResult): AgentsError | null => {
@@ -132,7 +142,7 @@ const checked =
       const fingerprint = text(data?.approvalFingerprint);
       if (fingerprint) return new AgentsError('needs_approval', { title: TITLE, access: accessOf(data), fingerprint }, `open-artifacts agents ${io.action} orca --approve ${fingerprint}`);
     }
-    return null;
+    return outdated(error);
   };
 
 /** How long `orca status --json` may take (it answers in well under a second, running or not). */

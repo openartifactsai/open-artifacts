@@ -671,6 +671,14 @@ describe('open-artifacts agents', { skip }, () => {
       assert.match(said.stdout, /^Not done: Orca is not running: open it, then run again\./m, said.stdout);
       assert.equal(fs.existsSync(path.join(orcaDir, 'orca-runtime.json')), false);
       fs.rmSync(path.join(orcaDir, 'fake-open-fails'));
+      // An Orca too old for the plugin refuses it: the person is told which version to update to, and nothing changes.
+      fs.writeFileSync(path.join(orcaDir, 'fake-old'), '1.4.325');
+      const old = await act('migrate', 'orca');
+      assert.deepEqual([old.code, old.json.error.code], [1, 'app_outdated']);
+      assert.equal(old.json.error.message, 'Orca 1.4.325 is too old for this plugin, which needs 1.4.330: update Orca, then run again.');
+      assert.equal(appOf((await act('list')).json, 'orca').plugin.state, 'legacy');
+      fs.rmSync(path.join(orcaDir, 'fake-old'));
+      fs.rmSync(path.join(orcaDir, 'orca-runtime.json'));
       clearCalls();
       const asked = await act('migrate', 'orca');
       assert.equal(asked.code, 1);

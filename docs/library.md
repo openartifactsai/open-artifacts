@@ -3,9 +3,9 @@
 [中文](library.zh-CN.md)
 
 The library page is where your artifacts are listed: Open Artifacts' home page (`open-artifacts open`, or the daemon's
-address `http://127.0.0.1:<port>/`), the home tab of Open Artifacts Desktop, the library in DeepSeek Harness, and the
-home page of a [site you run](hosting.md) are the same page. This guide covers **folders**, the
-way to sort a long list of artifacts into places, on your computer and [on a site](#folders-on-a-site), where a folder
+address `http://127.0.0.1:<port>/`), the home tab of Open Artifacts Desktop, the library in DeepSeek Harness and
+[Orca](../plugins/orca/README.md#the-library-page), and the home page of a [site you run](hosting.md) are the same page.
+This guide covers **folders**, the way to sort a long list of artifacts into places, on your computer and [on a site](#folders-on-a-site), where a folder
 can also be shared with other people. For the page's **Settings** tab see [Settings](settings.md#settings-on-the-home-page);
 for its **Templates** tab and the line of templates over your artifacts, see [Templates on the home
 page](custom-types.md#templates-on-the-home-page). In a narrow side panel the page lays itself out differently: see [In a
@@ -73,7 +73,7 @@ Until an artifact has a picture, its card shows a drawing of its type.
 - **The first picture is taken for you**, of what the artifact shows when it opens: the first slide, the first artboard,
   a film's first frame, the top of a doc or a page. Open Artifacts Desktop and the DeepSeek Harness app take it out of
   sight, without opening the artifact, once it has gone about a minute without a change. A library page in a browser
-  takes none.
+  or in Orca takes none.
 - **An artifact with nothing in it gets none**, nor does one that does not open, or a page with only a line or so on it.
   It gets its picture once there is something to show. A blank picture that an earlier version took counts as none.
 - **It then stays.** Changing the artifact does not change its picture.
@@ -386,10 +386,10 @@ Past a limit the page says so and creates or moves nothing.
 
 ## Where it works
 
-- **The daemon's home page** in a browser, **Open Artifacts Desktop** and **DeepSeek Harness** show the same page, with
-  the same folders: they read the one `folders.json`.
-- Making something with **New** on a folder's page files it in that folder. On the home page and in Desktop the app makes the
-  artifact itself; in DeepSeek Harness the agent makes it, and the prompt it gets names the folder.
+- **The daemon's home page** in a browser, **Open Artifacts Desktop**, **DeepSeek Harness** and **Orca** show the same
+  page, with the same folders: they read the one `folders.json`.
+- Making something with **New** on a folder's page files it in that folder. On the home page, in Desktop and in Orca the app
+  makes the artifact itself; in DeepSeek Harness the agent makes it, and the prompt it gets names the folder.
 - In Desktop, **Move to…** on an artifact's card or a sidebar row's menu moves the artifact's files on disk, so it is now
   **Move files to…**; the library's **Move to** is the one that files it in a folder.
 - **A site's home page** is the same page on the site's own folders, with [sharing](#folders-on-a-site). It has no

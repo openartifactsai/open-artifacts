@@ -11,8 +11,8 @@ import { startFakeDaemon } from '@openartifactsai/harness-kit/testing';
 import { createWorker } from '../src/worker.mjs';
 
 /** An Orca `activate` object that records what the worker does. */
-function fakeOrca({ workspaces = [], agents = {}, settings = {}, context = null, listFails = false, truncated = false } = {}) {
-  const state = { workspaces, agents, settings, context, listFails, truncated, settingsChanged: null };
+function fakeOrca({ workspaces = [], agents = {}, settings = {}, context = null, listFails = false, truncated = false, openFails = false } = {}) {
+  const state = { workspaces, agents, settings, context, listFails, truncated, openFails, settingsChanged: null };
   const handlers = {};
   const events = {};
   const commands = {};
@@ -43,6 +43,9 @@ function fakeOrca({ workspaces = [], agents = {}, settings = {}, context = null,
             return {};
           case 'workspace.readContext':
             return state.context;
+          case 'workspace.open':
+            if (state.openFails) throw Object.assign(new Error('no such workspace'), { code: 'not_found' });
+            return { ok: true };
           default:
             throw Object.assign(new Error(`unknown method ${method}`), { code: 'unknown_method' });
         }
@@ -466,6 +469,88 @@ describe('pages and the panel', () => {
     const unsure = await o.request('oa.list', {});
     assert.equal(unsure.remote, undefined, 'not said to be elsewhere');
     assert.equal(unsure.workspace, null, 'every artifact, as for no workspace');
+  });
+});
+
+describe('an artifact opened from the library page', () => {
+  /** The worker with three workspaces, an artifact `a1` changed by `change`, and what it ran. */
+  async function library({ change = {}, tabs = [], runCli = true, ...options } = {}) {
+    const runs = [];
+    const artifact = { id: 'a1', title: 'Deck', root: '/elsewhere/deck', view_url: 'http://127.0.0.1:7777/a/a1', owner: null, ...change };
+    const run = async (args) => {
+      runs.push(args);
+      return { ok: true, result: args[1] === 'list' ? { tabs } : { browserPageId: 'page-1' } };
+    };
+    const { fake, o } = await setUp(
+      {
+        workspaces: [ws('w1', '/repo/one'), ws('w2', '/repo/one/.worktrees/two'), ws('far', '/srv/repo', { hostId: 'ssh:box' })],
+        agents: { w1: [agent('codex', 'thread-1', 't1')] },
+        context: { workspaceId: 'w2', branch: 'main', displayName: 'w2', terminals: [] },
+        ...options,
+      },
+      { runCli: runCli ? run : null, api: async (_state, name, _body, { query } = {}) => (name === 'artifact' && query.id === 'a1' ? artifact : name === 'artifact' ? Promise.reject(new Error('There is no such artifact.')) : { artifacts: [] }) },
+    );
+    await until(() => fake.sessions.has('codex:thread-1'));
+    runs.length = 0;
+    const fronted = () => o.calls.filter(([method]) => method === 'workspace.open').map(([, params]) => params.workspaceId);
+    return { o, runs, fronted, show: (input = { id: 'a1' }) => o.request('oa.show', input) };
+  }
+  const viewUrl = 'http://127.0.0.1:7777/a/a1';
+  const worktree = (runs) => runs.at(-1)[runs.at(-1).indexOf('--worktree') + 1];
+
+  it('opens in the workspace of the session that made it, and brings that to the front', async () => {
+    const { runs, fronted, show } = await library({ change: { root: '/repo/one/.worktrees/two/deck', owner: { harness: 'codex', session: 'thread-1', workspace: '/repo/one' } } });
+    assert.deepEqual(await show(), { opened: true, viewUrl });
+    assert.deepEqual(runs.at(-1), ['tab', 'create', '--url', viewUrl, '--worktree', 'path:/repo/one', '--json', '--focus']);
+    assert.deepEqual(fronted(), ['w1']);
+  });
+
+  it('without that session, in the closest workspace around its session’s folder, else around its own; else the focused one', async () => {
+    const gone = await library({ change: { root: '/repo/one/.worktrees/two/deck', owner: { harness: 'codex', session: 'gone', workspace: '/repo/one/app' } } });
+    assert.equal((await gone.show()).opened, true);
+    assert.deepEqual([worktree(gone.runs), gone.fronted()], ['path:/repo/one', ['w1']]);
+    const none = await library({ change: { root: '/repo/one/.worktrees/two/deck' } });
+    await none.show();
+    assert.deepEqual([worktree(none.runs), none.fronted()], ['path:/repo/one/.worktrees/two', ['w2']]);
+    const elsewhere = await library({ change: { root: '/repo/one-more/deck' }, context: { workspaceId: 'w1', branch: 'main', displayName: 'w1', terminals: [] } });
+    await elsewhere.show();
+    assert.deepEqual([worktree(elsewhere.runs), elsewhere.fronted()], ['path:/repo/one', ['w1']]);
+  });
+
+  it('with no workspace on this computer to show it in, the address is answered for the system browser', async () => {
+    for (const context of [null, { workspaceId: 'far', branch: 'main', displayName: 'far', terminals: [] }]) {
+      const { runs, fronted, show } = await library({ context });
+      assert.deepEqual(await show(), { opened: false, viewUrl, reason: 'no-workspace' });
+      // A path on another computer is not the same folder here.
+      const { show: remote } = await library({ context, change: { root: '/srv/repo/deck' } });
+      assert.equal((await remote()).reason, 'no-workspace');
+      assert.deepEqual([runs, fronted()], [[], []]);
+    }
+  });
+
+  it('so it is when the person turned Orca’s browser off, or there is no command line', async () => {
+    const off = await library({ settings: { openInOrca: false }, change: { root: '/repo/one/deck' } });
+    assert.deepEqual(await off.show(), { opened: false, viewUrl, reason: 'system' });
+    assert.deepEqual(off.runs, []);
+    const none = await library({ runCli: false, change: { root: '/repo/one/deck' } });
+    assert.deepEqual(await none.show({ id: 'a1', share: true }), { opened: false, viewUrl: `${viewUrl}?panel=share`, reason: 'no-cli' });
+  });
+
+  it('with its Share panel: a tab that shows it already goes there', async () => {
+    const { runs, show } = await library({ change: { root: '/repo/one/deck' }, tabs: [{ browserPageId: 'page-9', url: `${viewUrl}#slide=2`, index: 0 }] });
+    assert.equal((await show({ id: 'a1', share: true })).opened, true);
+    assert.deepEqual(runs.slice(1).map((args) => args.slice(0, 4)), [['tab', 'switch', '--page', 'page-9'], ['browser', 'goto', '--url', `${viewUrl}?panel=share`]]);
+    runs.length = 0;
+    await show();
+    assert.deepEqual(runs.map((args) => args[1]), ['list', 'switch'], 'opened plainly, it stays where it was');
+  });
+
+  it('a workspace that does not come to the front leaves it open behind the page; an unknown artifact says why', async () => {
+    const { o, show } = await library({ change: { root: '/repo/one/deck' }, openFails: true });
+    assert.deepEqual(await show(), { opened: true, viewUrl, behind: true });
+    assert.ok(o.logs.some((line) => /workspace\.open w1/.test(line)));
+    assert.deepEqual(await show({ id: 'a2' }), { opened: false, reason: 'There is no such artifact.' });
+    assert.deepEqual(await show({}), { opened: false, reason: 'invalid' });
   });
 });
 
