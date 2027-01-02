@@ -177,8 +177,9 @@ ElevenLabs 3 s of music and the shortest sound effect, from Gemini one instrumen
 and never again; and no further call to a vendor that refused the key or the quota. It needs `npm run build` (the
 providers package in `dist/media-providers/` and the built types) and prints a line per vendor and kind.
 
-The Orca plugin's panel tests (`plugins/orca/test/panel.test.tsx`) need Orca installed and run under its own runner,
-`orca plugin test plugins/orca`; they are not in `npm test`.
+The Orca plugin's panel tests (`plugins/orca/panel/panel.test.tsx`) need Orca installed and run under its own runner,
+`orca plugin test plugins/orca/panel`; they are not in `npm test`. Name that folder, not the plugin's: Orca loads sources
+without a bundler, and the worker imports workspace packages.
 
 `scripts/type-skills.test.mjs` (in `npm test`) keeps each built-in type's `SKILL.md` within its size budget and its
 `reference/` files reachable by name: see "What goes in `SKILL.md`" in [artifact-types.md](artifact-types.md).

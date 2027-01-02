@@ -1,6 +1,6 @@
-// The panel under Orca's own test runner: `orca plugin test plugins/orca` (needs Orca installed; not in `npm test`).
+// The panel under Orca's own test runner: `orca plugin test plugins/orca/panel` (needs Orca installed; not in `npm test`).
 import { assert, mockHost, mount, test } from 'orca/testing';
-import * as panel from '../panel/index';
+import * as panel from './index';
 
 const running = { daemon: { url: 'http://127.0.0.1:7766', version: '0.20.0' }, error: null, cli: true, connected: ['codex'], sessions: 1, waiting: 1, outdated: false };
 const stopped = { daemon: null, error: null, cli: true, connected: [], sessions: 0, waiting: 0, outdated: false };

@@ -23,7 +23,8 @@
 //      macOS, fake `Orca.app` and `DeepSeek Harness.app` with their command lines inside): `update --all` updates OMP;
 //      Hermes is uninstalled and installed again (linked, turned on, its skill rendered by the real node from the
 //      linked plugin); Pi reinstalled pinned; Devin refused signed out (`sign_in_first`), then installed and shown from
-//      the ledger; Orca refused while not running (`app_not_running`), then migrated once `--approve` gives the
+//      the ledger; Orca refused while not running (`app_not_running`) and while
+//      too old for the plugin (`app_outdated`), then migrated once `--approve` gives the
 //      fingerprint it asked for; DeepSeek Harness installed into its desktop profile, with no check that the app is
 //      quit, and told to reopen it; npm's dsh on PATH, without the app, installs into the web profile.
 //  (j) WorkBuddy, whose command line is only the one inside its `.app`: a `codebuddy` on PATH is not it; a fake one named

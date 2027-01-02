@@ -584,7 +584,7 @@ preview server run independently of the window plugin.
 (`panel/index.tsx`, which Orca compiles when it loads) and the icon, and adds no skill. Orca installs it from a repository whose root is that folder, `openartifactsai/open-artifacts-orca`
 (`orca plugin install openartifactsai/open-artifacts-orca` takes the newest `vX.Y.Z` tag): each release's Publish to npm run commits the
 build there and tags it, with `scripts/publish-orca-repo.mjs`. The worker sends the current agent status after attaching a session if the status changed while the daemon was confirming it.
-Its panel tests run under Orca's own runner (`orca plugin test plugins/orca`), and `npm test` runs the worker tests.
+Its panel tests run under Orca's own runner (`orca plugin test plugins/orca/panel`; the whole folder does not load there, the worker imports workspace packages), and `npm test` runs the worker tests.
 
 `doubao/` (Doubao Work) carries a light skill of its own instead of the skill (`LIGHT_SKILL` in
 `scripts/plugin-wrappers.mjs`): `skills/open-artifacts/SKILL.md` rendered for the `doubao` harness with the front matter

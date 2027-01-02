@@ -195,6 +195,7 @@ describe("the library on Orca's left rail", { skip: skip() }, () => {
   before(async () => {
     const built = spawnSync(process.execPath, [path.join(repoRoot, 'scripts', 'build-plugins.mjs'), '--only', 'orca', '--no-skill'], { encoding: 'utf8' });
     assert.equal(built.status, 0, built.stdout + built.stderr);
+    assert.deepEqual([fs.readdirSync(PLUGIN).sort(), fs.readdirSync(path.join(PLUGIN, 'panel'))], [['LICENSE', 'NOTICE', 'README.md', 'README.zh-CN.md', 'assets', 'dist', 'orca-plugin.json', 'panel'], ['index.tsx']], 'neither sources nor tests are in it');
     const tmp = (ctx.tmp = fs.realpathSync(tmpDir('orca-page')));
     const repo = (ctx.repo = path.join(tmp, 'work', 'my-app'));
     const home = path.join(tmp, 'home');
