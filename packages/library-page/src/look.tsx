@@ -5,6 +5,7 @@
  */
 import { OFFICIAL_SITE, type SiteProbe, type SiteView } from '@openartifactsai/protocol';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { usePictureAddress } from './picture.tsx';
 
 /** The types in the order New and the Type filter show them, with design system after design. */
 export const TYPE_ORDER = ['docs', 'slides', 'sheets', 'design', 'design-system', 'data', 'whiteboard', 'motion'] as const;
@@ -117,8 +118,9 @@ export const tileLook = (tile: { id: string; base?: readonly string[] }): string
 export function TileIcon({ tile, size, src }: { tile: { id: string; base?: readonly string[] }; size: number; src?: string | null }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
-  if (src && !failed) {
-    return <img className="oa-tile-icon" src={src} width={size} height={size} alt="" draggable={false} onError={() => setFailed(true)} />;
+  const shown = usePictureAddress(src ?? null);
+  if (shown && !failed) {
+    return <img className="oa-tile-icon" src={shown} width={size} height={size} alt="" draggable={false} onError={() => setFailed(true)} />;
   }
   const look = tileLook(tile);
   return DRAWN.has(look) ? <TypeIcon type={look} size={size} /> : <Icon d={ICON.types} size={Math.round(size * 0.8)} />;

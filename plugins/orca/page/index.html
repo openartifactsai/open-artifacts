@@ -1,0 +1,11 @@
+<!-- Open Artifacts' library page in Orca's main window (boot.ts). In a browser client of Orca this file is all there is:
+     its scripts do not load there, and the note says where the library is. -->
+<title>Open Artifacts</title>
+<style>
+  html, body, #root { height: 100%; margin: 0 }
+  body { background: var(--orca-background); color: var(--orca-foreground); font: 14px/1.5 var(--orca-font-sans, system-ui, sans-serif) }
+  #note { display: grid; place-items: center; height: 100%; margin: 0; padding: 0 24px; text-align: center; color: var(--orca-muted-foreground); opacity: 0; animation: note 0s 2s forwards }
+  @keyframes note { to { opacity: 1 } }
+</style>
+<div id="root"><p id="note">The Open Artifacts library opens in the Orca desktop app.</p></div>
+<script type="module" src="./page.js"></script>

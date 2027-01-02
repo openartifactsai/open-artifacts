@@ -11,6 +11,7 @@
  *   session (`session.attach`'s `orca`): the agent's terminal, whether the person lets idle agents be woken here, and
  *   their line. What waits never leaves the session's inbox: the agent's hooks hand it over at the start of the turn.
  * - **Pages.** `host.open` shows the page in Orca's browser, through Orca's command line (`cli.mjs`).
+ * - **The library page.** Its frame has no network, so `library.ts` makes its calls to the daemon for it.
  * - **The panel and the status bar.** `oa.*` requests for the panel; the `waiting` status bar item shows while a
  *   message waits on an agent that needs the person, or has waited long.
  *
@@ -19,6 +20,8 @@
 
 import { OTHER_HARNESS, harnessOf, isLocalWorkspace, ownWakeLine, sessionStatus, workspaceHost, DEFAULT_AGENTS, DEFAULT_WAKE_LINE } from './agents.mjs';
 import { openTab } from './cli.mjs';
+import { createLibrary } from './library.ts';
+import { ASK } from './wire.ts';
 
 /** The settings when the person has not changed them (`contributes.settings` gives the same defaults). */
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -118,6 +121,8 @@ export function createWorker(orca, deps) {
   };
 
   const call = (method, params) => orca.host.call(method, params);
+
+  const library = createLibrary({ readDaemon: () => deps.readDaemon(home), log, ...(deps.library ?? {}) });
 
   // ---- settings ----
 
@@ -649,6 +654,58 @@ export function createWorker(orca, deps) {
     return { opened: await openTab(deps.runCli, { url: viewUrl, workspace }), viewUrl };
   }
 
+  /**
+   * Where an artifact opens from the library page: the workspace of the session that made it, else the one it was made
+   * in (the closest folder above it, or above its session's), else the one the person was in. Null when that is none, or
+   * one on another computer, whose browser is not this computer's.
+   */
+  async function placeOf(artifact) {
+    const owner = artifact.owner?.session ? entries.get(keyOf(artifact.owner.harness, artifact.owner.session)) : null;
+    if (owner) return { id: owner.workspaceId, path: owner.workspace };
+    if (!workspaces.size) await sync();
+    const around = [...workspaces.values()].filter((row) => isLocalWorkspace(row) && row.path);
+    for (const folder of [artifact.owner?.workspace, artifact.root]) {
+      const [closest] = around.filter((row) => under(folder, row.path)).sort((a, b) => b.path.length - a.path.length);
+      if (closest) return closest;
+    }
+    const focused = await focusedWorkspace();
+    return focused?.path && !focused.elsewhere && isLocalWorkspace(focused) ? focused : null;
+  }
+
+  /**
+   * Opens an artifact from the library page, as the person's setting says: in Orca's browser, in its workspace
+   * ({@link placeOf}), which takes the page's place; else it answers the address, for the page to open in the system
+   * browser. `share`: with its Share panel open.
+   */
+  async function openFromLibrary(input) {
+    const id = String(input?.id ?? '');
+    const state = await deps.readDaemon(home).catch(() => null);
+    if (!state || !id) return { opened: false, reason: state ? 'invalid' : 'no-daemon' };
+    let artifact;
+    try {
+      artifact = await deps.api(state, 'artifact', undefined, { query: { id } });
+    } catch (error) {
+      return { opened: false, reason: message(error) };
+    }
+    if (typeof artifact?.view_url !== 'string' || !/^https?:\/\//.test(artifact.view_url)) return { opened: false, reason: 'not-found' };
+    const address = new URL(artifact.view_url);
+    if (input?.share) address.searchParams.set('panel', 'share');
+    const viewUrl = address.href;
+    if (!(await settings()).openInOrca) return { opened: false, viewUrl, reason: 'system' };
+    if (!deps.runCli) return { opened: false, viewUrl, reason: 'no-cli' };
+    const place = await placeOf(artifact);
+    if (!place) return { opened: false, viewUrl, reason: 'no-workspace' };
+    if (!(await openTab(deps.runCli, { url: viewUrl, workspace: place.path, exact: !!input?.share }))) return { opened: false, viewUrl, reason: 'not-opened' };
+    try {
+      // The tab is open behind the library page: showing its workspace closes the page.
+      await call('workspace.open', { workspaceId: place.id });
+    } catch (error) {
+      log(`workspace.open ${place.id}: ${message(error)}`);
+      return { opened: true, viewUrl, behind: true };
+    }
+    return { opened: true, viewUrl };
+  }
+
   /** `host.open`: shows the page in Orca's browser, in the asking session's workspace. */
   async function open(name, request) {
     const values = await settings();
@@ -682,6 +739,7 @@ export function createWorker(orca, deps) {
       return status();
     }
     daemonError = null;
+    library.forget();
     await sync();
     return status();
   }
@@ -723,6 +781,13 @@ export function createWorker(orca, deps) {
       orca.panels.handle('oa.open', (input) => openFromPanel(input));
       orca.panels.handle('oa.nudge', (input) => nudge(input));
       orca.panels.handle('oa.start', () => start());
+      orca.panels.handle(ASK.show, (input) => openFromLibrary(input));
+      orca.panels.handle(ASK.call, (input) => library.call(input));
+      orca.panels.handle(ASK.wait, (input) => library.wait(input));
+      orca.panels.handle(ASK.part, (input) => library.part(input));
+      orca.panels.handle(ASK.upload, (input) => library.upload(input));
+      orca.panels.handle(ASK.pictures, (input) => library.pictures(input));
+      orca.panels.handle(ASK.events, (input, context) => library.events(input, context?.signal));
       syncTimer = timers.setInterval(() => void sync(), timing.syncMs);
       tickTimer = timers.setInterval(() => void tick(), timing.tickMs);
       void showStatus();
@@ -730,6 +795,7 @@ export function createWorker(orca, deps) {
     },
     async deactivate() {
       stopped = true;
+      library.close();
       for (const disposer of disposers) disposer?.dispose?.();
       timers.clearInterval(syncTimer);
       timers.clearInterval(tickTimer);

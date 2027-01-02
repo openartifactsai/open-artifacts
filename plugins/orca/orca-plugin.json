@@ -4,12 +4,12 @@
   "id": "open-artifacts",
   "name": "Open Artifacts",
   "version": "0.43.5",
-  "description": "Live, editable, commentable artifacts (slides, designs, whiteboards, docs, dashboards) from the agents in your Orca terminals and chats: pages open in Orca's browser, and comments reach the agent that made them.",
+  "description": "Live, editable, commentable artifacts (slides, designs, whiteboards, docs, dashboards) from the agents in your Orca terminals and chats: pages open in Orca's browser, and comments reach the agent that made them. Your whole library is a page in Orca's navigation.",
   "license": "Apache-2.0",
   "repository": "https://github.com/openartifactsai/open-artifacts-orca",
   "icon": "assets/icon.png",
   "engines": {
-    "orca": ">=1.4.276"
+    "orca": ">=1.4.330"
   },
   "main": "dist/main.mjs",
   "contributes": {
@@ -20,6 +20,13 @@
         "icon": "layers",
         "entry": "panel/index.tsx",
         "ui": "components"
+      },
+      {
+        "id": "library",
+        "title": "Open Artifacts",
+        "icon": "layers",
+        "entry": "dist/page/index.html",
+        "placement": "page"
       }
     ],
     "commands": [
@@ -93,6 +100,7 @@
   "capabilities": [
     { "kind": "agent:read" },
     { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
     { "kind": "notifications:show" },
     { "kind": "settings:own" }
   ]

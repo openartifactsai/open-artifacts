@@ -112,16 +112,21 @@ const unknownFocus = (envelope) => !envelope.ok && /focus/i.test(String(envelope
 
 /**
  * Shows `url` in Orca's browser, in the workspace at `workspace` when one is given: switches to a tab that shows the
- * same artifact already, else opens a new one. Answers whether it was shown.
+ * same artifact already, else opens a new one. Answers whether it was shown. `exact`: a tab that shows the artifact goes
+ * to `url` itself (it names a panel to open); otherwise it stays as the person left it.
  */
-export async function openTab(run, { url, workspace = null }) {
+export async function openTab(run, { url, workspace = null, exact = false }) {
   const scope = workspace ? ['--worktree', `path:${workspace}`] : [];
   const listed = await run(['tab', 'list', ...scope, '--json']);
   const tabs = listed.ok && Array.isArray(listed.result?.tabs) ? listed.result.tabs : [];
   const open = tabs.find((tab) => typeof tab?.url === 'string' && typeof tab.browserPageId === 'string' && samePage(tab.url, url));
   if (open) {
     const switched = await run(['tab', 'switch', '--page', open.browserPageId, ...scope, '--json', '--focus']);
-    if (switched.ok) return true;
+    if (switched.ok) {
+      // The tab is in front now, and `goto` moves the one that is.
+      if (exact && open.url !== url) await run(['browser', 'goto', '--url', url, ...scope, '--json']);
+      return true;
+    }
   }
   const create = ['tab', 'create', '--url', url, ...scope, '--json'];
   let created = await run([...create, '--focus']);

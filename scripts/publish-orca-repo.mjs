@@ -52,7 +52,7 @@ if (args.includes('--build') || !existsSync(join(pluginDir, 'orca-plugin.json'))
   const run = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'build-plugins.mjs'), '--only', 'orca', '--no-skill'], { stdio: 'inherit' });
   if (run.status !== 0) throw new Error('build-plugins.mjs failed');
 }
-for (const file of ['orca-plugin.json', 'dist/main.mjs']) {
+for (const file of ['orca-plugin.json', 'dist/main.mjs', 'dist/page/index.html', 'dist/page/page.js']) {
   if (!existsSync(join(pluginDir, file))) throw new Error(`missing plugin file: ${join(pluginDir, file)}`);
 }
 
