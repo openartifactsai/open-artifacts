@@ -22,6 +22,7 @@ Terminal prompts accept `y` again, and self-hosted sites can store artifacts in 
 - Typing `y` at a terminal confirmation now proceeds with sharing, moving a folder and other actions.
 - On phones, the keyboard no longer covers the Docs selection toolbar or a new comment on a hosted site.
   Slides panels also adjust to the available height.
+- On hosted pages, dialogs, menus, comments and insert tools stay above the keyboard on phones and tablets.
 - Design keeps the selection outline without showing “You is editing” for an unnamed owner.
 - The page article action has a shorter title that fits in the action list.
 
