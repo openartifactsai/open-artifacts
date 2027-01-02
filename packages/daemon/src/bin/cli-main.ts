@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve as resolvePath, sep } from 'node:path';
 import { createInterface } from 'node:readline';
+import type { Readable, Writable } from 'node:stream';
 import { LIBRARY_ROUTES, MCP_PROTOCOL_VERSIONS, OFFICIAL_MARKETPLACE, currentArtifactsUrl, parseEntryKey, parseGithubTypeSource, modernRequestHeaders, readSse, requestEra, withLegacyHeaderNames, type McpMessage, type ConfigScope, type ConfigSetRequest, type ConfigSetResponse, type DaemonState, type SessionRef, type StatisticsView, type ToolCallResult, type TypesFromResponse, type TypesNewResponse, type TypePackagePreview, type TypesSettingResponse, type TypesPublishResponse, type TypesUnpublishResponse } from '@openartifactsai/protocol';
 import type { OwnerStatus } from '../owner-access.ts';
 import { agentSessionOf, configAct, dataChoice, dataLeftOut, DATA_QUESTION, personOnlyRefusal, saidYes, type AgentSession, type PersonAct, type PluginAct } from '../agent-session.ts';
@@ -93,13 +94,14 @@ interface CliContext {
   ask: (question: string) => Promise<string>;
 }
 
-/** Asks a question at the real terminal and resolves with the answer. */
-function defaultAsk(question: string): Promise<string> {
+/** Asks a question at the real terminal and resolves with the answer, or with '' when the terminal closes without one. */
+export function askAtTerminal(question: string, input: Readable = process.stdin, output: Writable = process.stdout): Promise<string> {
   return new Promise((done) => {
-    const lines = createInterface({ input: process.stdin, output: process.stdout });
+    const lines = createInterface({ input, output });
     lines.question(question, (answer) => {
-      lines.close();
+      // First the answer: close() tells the listener below at once, and the first to resolve wins.
       done(answer);
+      lines.close();
     });
     lines.on('close', () => done(''));
   });
@@ -1870,7 +1872,7 @@ export async function runCliMain(rawArgs: readonly string[] = process.argv.slice
     setExitCode: (code) => {
       process.exitCode = code || process.exitCode;
     },
-    ask: defaultAsk,
+    ask: (question) => askAtTerminal(question),
   });
 }
 
