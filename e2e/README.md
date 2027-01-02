@@ -178,6 +178,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 **Design only** (`design.test.mjs`, its cases in Chrome in three parts with `design-2.test.mjs` and `design-3.test.mjs`)
 
 - In Chrome:
+  - a second tab of the owner, who has no name but `You`, outlines the artboard it edits in the first one, with no "You is editing" chip;
   - Send to agent: the composer's request, from a page of its own, reaches `wait`;
   - Send to agent with two elements selected (a click, then a Shift-click on the artboard) and two lines typed: the request in `_agent/taken` has `userText` with the line break, its `text` starts with it, and its `selectionSnapshot` says `2 selected elements` with both items (and no `where`: the fixture canvas names no page), though Escape clears the selection right after Send;
   - Send to agent with 2,667 CJK characters (8,001 bytes of UTF-8) is not sent: the page says "That’s too long to send.", the composer stays open with the draft, and nothing is queued;

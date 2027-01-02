@@ -4991,6 +4991,31 @@ class Component extends DCLogic { ${logic} }
       } finally { await page.close(); }
     });
 
+    // A second tab of an owner who was told no name (`You`) outlines the artboard it edits and says no sentence about it.
+    it('another tab of a nameless owner outlines what it edits, with no "You is editing" chip', T, async () => {
+      const root = tmpDir('design-own-tab-editing');
+      copyFixture('design', root);
+      withBoard(root, 'Second.dc.html', positionedBox('rgb(0, 0, 200)'));
+      const server = createTypeServer({ assetsDir: path.join(ctx.typeDir, 'scripts'), idleMs: 0 });
+      await server.listen();
+      const pages = [];
+      try {
+        const { url } = await server.open({ root, type: 'design' });
+        const ready = `document.querySelector('iframe[data-board="Second.dc.html"]')?.contentDocument?.querySelector('#box')`;
+        const browser = await ctx.browser();
+        for (let tab = 0; tab < 2; tab += 1) pages.push(await browser.load(new URL('index.html', url).href, { ready, settle: 800 }));
+        const [watcher, editor] = pages;
+        await editor.cdp('Page.bringToFront', {});
+        await editor.click(...await editor.evaluate(middleIn('Second.dc.html', '#box')));
+        assert.ok(await watcher.waitFor(`document.querySelectorAll('[data-presence-layer] > div.border-2').length === 2`, 10000), 'the other tab outlines the selected element and the edited artboard');
+        assert.deepEqual(await watcher.evaluate(`[...document.querySelectorAll('[data-presence-layer] [role=status]')].map(chip => chip.innerText.trim())`), []);
+        assert.deepEqual(watcher.problems, []);
+      } finally {
+        for (const page of pages) await page.close();
+        await server.stop();
+      }
+    });
+
     // Two artboards with a box each and a rectangle note: the start of the tests of a selection across files.
     const positionedBox = (color, extra = '') => `<x-dc><helmet><style>body{margin:0}</style></helmet><div style="position: relative; width: 880px; height: 560px"><div id="box" style="position: absolute; left: 100px; top: 100px; width: 160px; height: 80px; background-color: ${color}${extra}"></div></div></x-dc>`;
     const acrossFiles = (change = () => {}) => (_ctx, root) => {

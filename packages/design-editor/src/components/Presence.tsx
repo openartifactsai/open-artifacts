@@ -13,6 +13,7 @@ import { PeerBoxes, PeerCursors, PresenceAvatars as SharedAvatars, type PeerBox 
 import { readableCaption } from '@openartifactsai/design-core';
 import { AGENT_COLOR } from '@openartifactsai/editor-kit';
 import { noteRect } from '../lib/scene.ts';
+import { editingLabel } from '../lib/editing-label.ts';
 import { useDocument } from '../state/document.ts';
 import { useView } from '../state/view.ts';
 import { liveElementRect } from '../services/comments.ts';
@@ -62,7 +63,7 @@ export function PresenceLayer(): ReactNode {
         }
       }
       const editing = d.editing ? canvas.boards[d.editing] : undefined;
-      if (editing) out.push({ key: `${peer.id}:editing`, color: peer.color, rect: editing, label: uiFormat`${peer.name} is editing` });
+      if (editing) out.push({ key: `${peer.id}:editing`, color: peer.color, rect: editing, label: editingLabel(peer.name) });
     }
     for (const path of agentWrote?.paths ?? []) {
       const e = canvas.boards[path];
