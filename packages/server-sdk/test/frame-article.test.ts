@@ -28,6 +28,14 @@ const COVER = Buffer.concat([PNG, Buffer.from('cover')]);
 
 const page = (body: string, attributes = ''): string => `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Page</title></head><body><nav id="nav">Menu</nav>${body.replace('<main', `<main data-oa-article ${attributes}`)}</body></html>`;
 
+// A listing of actions keeps 200 characters of each title: a longer one reaches the agent cut in mid-word.
+it('says what article and export do in words a listing keeps whole', () => {
+  for (const name of ['article', 'export']) {
+    const title = localPageActions[name]!.title ?? '';
+    assert.ok(title.length > 0 && title.length <= 200, `${name}: ${title.length} characters`);
+  }
+});
+
 describe('a page’s article part', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'open-artifacts-frame-article-'));
   const typeDir = join(tmp, 'page');

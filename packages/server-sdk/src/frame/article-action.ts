@@ -248,7 +248,7 @@ function writeArticle(part: ArticlePart, site: FrameSite, title: string, args: R
 
 /** The page type's `article`. */
 export const articleAction: ServerAction = {
-  title: 'The page\'s article part (data-oa-article), for a page that is sent to WeChat: {article: {bytes, characters, pictures, counts, problems}}; each problem of severity error is something WeChat removes, refuses or shows broken',
+  title: "The page's article part (data-oa-article) as WeChat gets it: {article: {bytes, characters, pictures, counts, problems}}; a problem of severity error is what WeChat removes, refuses or shows broken",
   effect: 'read',
   schema: { type: 'object', properties: {} },
   run: async (artifact) => {
