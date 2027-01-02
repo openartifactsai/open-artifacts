@@ -74,6 +74,54 @@ describe('the command line', () => {
   });
 });
 
+describe('a page opened at an exact address', () => {
+  const url = 'http://127.0.0.1:7777/a/a1';
+  const runner = (shown, switches = true) => {
+    const runs = [];
+    return {
+      runs,
+      run: async (args) => {
+        runs.push(args);
+        if (args[1] === 'list') return { ok: true, result: { tabs: [{ browserPageId: 'page-9', url: shown }] } };
+        return args[1] === 'switch' && !switches ? { ok: false, error: { code: 'not_found' } } : { ok: true, result: {} };
+      },
+    };
+  };
+
+  it('the tab of that artifact is moved there, unless it is there already', async () => {
+    const other = runner(`${url}#slide=3`);
+    assert.equal(await openTab(other.run, { url: `${url}?panel=share`, workspace: '/repo', exact: true }), true);
+    assert.deepEqual(other.runs.at(-1), ['browser', 'goto', '--url', `${url}?panel=share`, '--worktree', 'path:/repo', '--json']);
+    const there = runner(`${url}?panel=share`);
+    await openTab(there.run, { url: `${url}?panel=share`, exact: true });
+    assert.deepEqual(there.runs.map((args) => args[1]), ['list', 'switch']);
+  });
+
+  it('a tab that went away meanwhile: a new one, already at the address', async () => {
+    const gone = runner(url, false);
+    await openTab(gone.run, { url: `${url}?panel=share`, exact: true });
+    assert.deepEqual(gone.runs.map((args) => args[1]), ['list', 'switch', 'create']);
+  });
+});
+
+describe('the manifest', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'));
+
+  it('the sidebar panel and the page on the left rail have the Open Artifacts icon, as one path Orca draws', () => {
+    const svg = readFileSync(new URL('../../dsh/icon.svg', import.meta.url), 'utf8');
+    const cards = [...svg.matchAll(/<path d="([^"]+)"/g)].map((match) => match[1]).join('');
+    const { panels } = manifest.contributes;
+    assert.deepEqual(panels.map((panel) => [panel.id, panel.placement]), [['artifacts', undefined], ['library', 'page']]);
+    for (const { icon } of panels) {
+      assert.ok(icon.path.startsWith(cards), 'the two cards of the icon');
+      // What Orca takes: path data alone, in the default 24 by 24 box.
+      assert.match(icon.path, /^M[MLAZmlaz0-9 .-]{1,4095}$/);
+      assert.deepEqual(Object.keys(icon), ['path']);
+    }
+    assert.equal(manifest.engines.orca, '>=1.4.330', 'the first Orca with pages');
+  });
+});
+
 describe('agents', () => {
   it('maps the agents the setting names; pi, omp, opencode and hermes never', () => {
     assert.equal(harnessOf('claude'), 'claude-code');

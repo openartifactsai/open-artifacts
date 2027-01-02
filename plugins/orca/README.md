@@ -5,9 +5,9 @@
 Orca runs coding agents (Claude Code, Codex, Cursor, Copilot, Antigravity and more) in its terminals. This plugin
 connects them to Open Artifacts inside Orca: the slide decks, designs, whiteboards, docs and dashboards they make open
 as tabs in Orca's own browser, comments you send from a page reach the agent that made it even while it sits idle,
-and a sidebar panel lists each workspace's artifacts.
+your whole library is a page in Orca's left sidebar, and a panel in the right sidebar lists each workspace's artifacts.
 
-It needs **Orca 1.4.276 or later**, **Node.js 22.18+**, and Open Artifacts itself:
+It needs **Orca 1.4.330 or later**, **Node.js 22.18+**, and Open Artifacts itself:
 
 - the Open Artifacts plugin of each agent you use (Claude Code, Codex, Cursor, Copilot, Antigravity; see
   [plugins](https://github.com/openartifactsai/open-artifacts/blob/main/plugins/README.md)), which brings the tools, the skill and the runtime; or
@@ -25,7 +25,9 @@ Orca is opened first, in the background (the app you are using stays in front); 
 action stop and say to open Orca. The first install stops before anything is written, with what the plugin asks for (below) and a fingerprint: approve it with
 `open-artifacts agents install orca --approve <fingerprint>` (Desktop asks you). After Open Artifacts is updated,
 `agents update orca` (Desktop: **Update**) installs the newer release the same way, and keeps your approval when it
-asks for nothing new; `agents uninstall orca` runs `orca plugin uninstall`. A plugin of the same name from another
+asks for nothing new (from 0.43.5 or before it asks once more: the library page and `workspace:write` are new). An Orca
+older than 1.4.330 refuses this version, `plugin requires Orca >=1.4.330`, and keeps the one it has; the command then
+says to update Orca (`app_outdated`). `agents uninstall orca` runs `orca plugin uninstall`. A plugin of the same name from another
 repository is replaced only with `--replace`, once the new one is in. `open-artifacts agents guide orca` prints the
 steps below.
 
@@ -38,11 +40,14 @@ the local Open Artifacts daemon. Orca shows what it asks for before you approve 
 |---|---|
 | `agent:read` | which agent runs in which terminal or chat, and whether it works, waits for you, or is done |
 | `workspace:read` | Orca's workspaces and the computer each runs on, to tell the daemon where each agent works |
+| `workspace:write` | bringing an artifact's workspace to the front when you open it from the library page |
 | `notifications:show` | saying once when page messages have waited five minutes |
 | `settings:own` | the plugin's settings below |
 
 From a source checkout: `node scripts/build-plugins.mjs --only orca --no-skill`, then
 `orca plugin dev load dist/plugins/orca --approve <fingerprint>` (Orca prints the fingerprint; run `orca plugin validate dist/plugins/orca` first).
+The build has the worker (`src/`) as `dist/main.mjs` and the library page (`page/`) as `dist/page/`; see [How the library
+page works](#how-the-library-page-works).
 
 ## Switching from `open-artifact`
 
@@ -54,6 +59,9 @@ name and command to `open-artifacts` (the old command works for as long as `@ope
 
 ## What it does
 
+- **Library page.** **Open Artifacts** in Orca's left sidebar shows your whole library in the main window, as the
+  daemon's home page, Open Artifacts Desktop, DeepSeek Harness and Antigravity do: thumbnails, search, filters, folders,
+  **New**, the templates and the settings. See [The library page](#the-library-page).
 - **Pages open in Orca.** When an agent opens an artifact, its page shows as a tab in Orca's browser, in that agent's
   workspace; a tab already showing the same artifact comes to the front instead of a second one. Turn off
   **Open pages in Orca** to use the system browser.
@@ -63,13 +71,12 @@ name and command to `open-artifacts` (the old command works for as long as `@ope
   not waiting for permission), one fixed line is typed into its terminal, or sent to its chat as a message, so the turn
   starts now, in whichever workspace the agent is. The line is the **Wake line** setting, never text from the page;
   nothing is sent while the agent works, asks or waits. The Open Artifacts daemon sends it with Orca's command line; the
-  plugin tells it which terminal the agent is in and what you set here. Chats need Orca 1.4.287 or later, and an agent
-  whose hooks know its chat: Codex and Hermes run several chats in one process, so their chats get the comments with
-  their next turn. Claude Code is left to its own plugin, whose monitor starts that turn once the session has used the
+  plugin tells it which terminal the agent is in and what you set here. Chats need an agent whose hooks
+  know its chat: Codex and Hermes run several chats in one process, so their chats get the comments with their next turn. Claude Code is left to its own plugin, whose monitor starts that turn once the session has used the
   `/open-artifacts` skill; a Claude Code session that never did gets the comments with its next turn. An Open Artifacts
   too old to do this is named in the panel; until it is updated, comments wait for the agent's next turn.
-- **Sidebar panel.** The artifacts of the workspace in front (it follows when another comes to the front), newest first, with the ones whose messages are waiting
-  marked. Open one in Orca or in the system browser, or ask its idle agent to read them. When the daemon is not
+- **Sidebar panel.** In Orca's right sidebar: the artifacts of the workspace in front (it follows when another comes to
+  the front), newest first, with the ones whose messages are waiting marked. Open one in Orca or in the system browser, or ask its idle agent to read them. When the daemon is not
   running, the panel starts it. For a workspace on another computer it says so instead (see
   [Remote Orca servers, SSH and WSL](#remote-orca-servers-ssh-and-wsl)).
 - **Status bar.** A bell shows how many artifacts have messages waiting for an agent that is busy, waiting for you, or
@@ -81,6 +88,24 @@ has installed as **New session in Orca · Claude**, **Orca · Cursor** and so on
 `orca agent models` lists. The daemon starts the one you pick with `orca agent launch`, in the Orca workspace that
 contains the artifact's project (a folder no workspace contains is added as a folder workspace first), and the new
 session takes the artifact over. See [Harness API](https://github.com/openartifactsai/open-artifacts/blob/main/docs/spec/harness-api.md#other-http-routes-an-adapter-uses).
+
+## The library page
+
+It lists every artifact on this computer, whichever agent made it, in Orca's language and colours.
+`orca plugin open openartifactsai.open-artifacts --panel library` opens it from a terminal.
+
+- **Opening an artifact** shows it as a tab in Orca's browser and brings its workspace to the front, in the page's
+  place. That is the workspace of the session it belongs to, else the closest one around the folder it was made in, else
+  the one you were in. With **Open pages in Orca** off, or when none of these is on this computer, it opens in the
+  system browser.
+- **Starting.** When Open Artifacts is not running, the page starts it; if that fails, it says why, with **Try again**.
+  If it stops later, the page gives it a few seconds to come back (an update restarts it), then offers **Start Open
+  Artifacts**.
+- **Links and files.** Links open in the system browser; Orca asks first for a site it does not know. A file you download
+  is saved with Orca's save dialog.
+- **Only in the desktop app.** A browser client of Orca (`orca serve`) shows a plugin's page without its scripts. There it
+  only says that the library opens in the Orca desktop app, so the library, and the keys its settings take, stay out of
+  that browser.
 
 ## Remote Orca servers, SSH and WSL
 
@@ -118,12 +143,13 @@ agent you use there, which brings the runtime, or `npm i -g @openartifactsai/cli
 - **The library.** Open the daemon's address in Orca's browser, in a workspace on the server:
   `http://127.0.0.1:4800/`, or the next free port when 4800 is taken. `open-artifacts daemon status` on the server
   prints it (`url`). `open-artifacts config set serverPort <port>` picks another port, from the daemon's next start.
+  The library page in Orca's left sidebar lists this computer's artifacts, not the server's.
 
 ## Settings
 
 | Setting | Default | Does |
 |---|---|---|
-| Open pages in Orca | on | Show pages in Orca's browser; off: the system browser. |
+| Open pages in Orca | on | Show pages in Orca's browser, also the ones you open from the library page; off: the system browser. |
 | Wake idle agents | on | Send the wake line to a done agent, in its terminal or chat, when page messages wait for it. Off: none is sent by itself. `open-artifacts config set orca.wakeIdleAgents off` turns it off for every Orca on this computer. |
 | Wake line | `Open Artifacts: new messages from an artifact page are waiting. Handle them.` | The line sent. One line of printable text, at most 200 characters, not starting with `-`. Unchanged, it is the daemon's `orca.wakeLine`. |
 | Agents | `claude,codex,cursor,copilot,antigravity` | The Orca agent kinds the plugin speaks for. |
@@ -153,3 +179,14 @@ that hands it the messages.
 
 As for the agent's own plugin: in the folder the agent works in, `artifacts/<slug>`; agents reached through that MCP
 server use the `orca` profile, which does the same. See [Settings](https://github.com/openartifactsai/open-artifacts/blob/main/docs/settings.md).
+
+## How the library page works
+
+Orca gives a plugin's page no network. The page sends each call as a message to the plugin's worker (`src/wire.ts` has
+the messages), and the worker (`src/library.ts`) makes it to the daemon. The worker takes only the routes in its own list
+(`PAGE_ROUTES`), each with its method, and imports from a link only. The daemon's token stays in the worker: the page
+never gets it.
+
+Orca takes at most 64 KiB in a message and 1 MiB in an answer, and 120 messages in 10 seconds. So files go up in parts
+(48 MiB at most), long answers come back in parts, pictures come several at a time, and the page asks for what changed in
+the library with a message the worker holds for up to 20 seconds.

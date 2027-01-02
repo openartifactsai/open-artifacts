@@ -76,6 +76,7 @@ import { folderCells, folderHolds, folderIndex, folderLabel, folderTimes, listin
 import { canPick, keepPicked, listedArtifacts } from '../pick.ts';
 import { ago, since, useNow } from '../time.ts';
 import { StartDialog } from './StartDialog.tsx';
+import { Thumbnail } from '../picture.tsx';
 import { BACK_ICON, NarrowProvider, useNarrowBox } from './Panel.tsx';
 import { NARROW_PAGE, newChips, recentArtifacts } from '../narrow.ts';
 import { TemplateMenuItems, useTemplateDialogs } from './ArtifactTemplate.tsx';
@@ -104,10 +105,7 @@ function Preview({ artifact }: { artifact: PageArtifact }) {
     <span className="oa-preview" data-stack={shown && artifact.type === 'docs'}>
       {shown ? (
         <span className="oa-sheet">
-          <picture>
-            {dark && <source media="(prefers-color-scheme: dark)" srcSet={dark} />}
-            <img src={url} alt="" draggable={false} loading="lazy" onError={() => setBroken(url)} />
-          </picture>
+          <Thumbnail src={url} dark={dark} onError={() => setBroken(url)} />
         </span>
       ) : (
         <Drawn type={artifact.type} title={artifact.title} />

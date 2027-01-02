@@ -595,6 +595,7 @@ function devin(args, home) {
  * Orca: plugin commands only while it runs (`orca-runtime.json`); a plugin that runs code needs `--approve
  * <fingerprint>` once. `status --json` says whether it runs, as the real one does either way; `open --json` starts it
  * (writes `orca-runtime.json`), unless a `fake-open-fails` file is in its folder: then it times out as the real one does.
+ * A `fake-old` file there holds the version of an Orca too old for the plugin.
  */
 function orca(args, home) {
   const dir = join(home, 'Library', 'Application Support', 'orca');
@@ -623,6 +624,9 @@ function orca(args, home) {
     const [, owner, repo, version] = match;
     const id = repo === 'open-artifacts-orca' ? 'open-artifacts' : repo;
     const key = `${owner.toLowerCase()}.${id}`;
+    // A `fake-old` file holds this Orca's version: too old for the plugin, which the real one refuses in these words.
+    const old = existsSync(join(dir, 'fake-old')) ? readFileSync(join(dir, 'fake-old'), 'utf8').trim() : null;
+    if (old) return answer(1, { code: 'plugin_install_failed', message: `plugin requires Orca >=1.4.330 (this is ${old})` });
     const fingerprint = `ap1-${Buffer.from(`${key}@${version}`).toString('hex').slice(0, 32)}`;
     const kept = lock.plugins[key]?.approved === true;
     if (!kept && approve !== fingerprint) {

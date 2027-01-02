@@ -4,12 +4,12 @@
   "id": "open-artifacts",
   "name": "Open Artifacts",
   "version": "0.43.5",
-  "description": "Live, editable, commentable artifacts (slides, designs, whiteboards, docs, dashboards) from the agents in your Orca terminals and chats: pages open in Orca's browser, and comments reach the agent that made them.",
+  "description": "Live, editable, commentable artifacts (slides, designs, whiteboards, docs, dashboards) from the agents in your Orca terminals and chats: pages open in Orca's browser, and comments reach the agent that made them. Your whole library is a page in Orca's navigation.",
   "license": "Apache-2.0",
   "repository": "https://github.com/openartifactsai/open-artifacts-orca",
   "icon": "assets/icon.png",
   "engines": {
-    "orca": ">=1.4.276"
+    "orca": ">=1.4.330"
   },
   "main": "dist/main.mjs",
   "contributes": {
@@ -17,9 +17,16 @@
       {
         "id": "artifacts",
         "title": "Open Artifacts",
-        "icon": "layers",
+        "icon": { "path": "M8.51 17.57L8.46 17.58A2.75 2.75 0 0 1 5.27 15.35L3.89 7.47A2.75 2.75 0 0 1 6.12 4.29L11.04 3.42A2.75 2.75 0 0 1 14.23 5.65L14.41 6.71M12.71 6.47L17.67 7.16A2.75 2.75 0 0 1 20.01 10.27L18.89 18.19A2.75 2.75 0 0 1 15.79 20.53L10.83 19.84A2.75 2.75 0 0 1 8.49 16.73L9.61 8.81A2.75 2.75 0 0 1 12.71 6.47ZM13.75 13.5A0.5 0.5 0 1 0 14.75 13.5A0.5 0.5 0 1 0 13.75 13.5Z" },
         "entry": "panel/index.tsx",
         "ui": "components"
+      },
+      {
+        "id": "library",
+        "title": "Open Artifacts",
+        "icon": { "path": "M8.51 17.57L8.46 17.58A2.75 2.75 0 0 1 5.27 15.35L3.89 7.47A2.75 2.75 0 0 1 6.12 4.29L11.04 3.42A2.75 2.75 0 0 1 14.23 5.65L14.41 6.71M12.71 6.47L17.67 7.16A2.75 2.75 0 0 1 20.01 10.27L18.89 18.19A2.75 2.75 0 0 1 15.79 20.53L10.83 19.84A2.75 2.75 0 0 1 8.49 16.73L9.61 8.81A2.75 2.75 0 0 1 12.71 6.47ZM13.75 13.5A0.5 0.5 0 1 0 14.75 13.5A0.5 0.5 0 1 0 13.75 13.5Z" },
+        "entry": "dist/page/index.html",
+        "placement": "page"
       }
     ],
     "commands": [
@@ -47,7 +54,7 @@
       {
         "key": "openInOrca",
         "title": "Open pages in Orca",
-        "description": "Show an artifact's page in Orca's browser, in the agent's workspace, when the agent opens it. Off: the system browser.",
+        "description": "Show an artifact's page in Orca's browser, in the agent's workspace, when the agent opens it or you open it from the library page. Off: the system browser.",
         "type": "boolean",
         "default": true
       },
@@ -93,6 +100,7 @@
   "capabilities": [
     { "kind": "agent:read" },
     { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
     { "kind": "notifications:show" },
     { "kind": "settings:own" }
   ]

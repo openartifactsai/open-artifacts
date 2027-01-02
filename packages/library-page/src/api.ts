@@ -36,6 +36,12 @@ export interface PageApi {
    */
   typeIconUrl?(id: string): string;
   /**
+   * For a host whose page cannot load a picture by its address (a frame with no network): reads the one
+   * `thumbnailUrl` or `typeIconUrl` named, and answers an address the page can show (`blob:` or `data:`), or null for
+   * none. A thumbnail is asked for once it is near the view. Without it an `<img>` loads the address.
+   */
+  picture?(address: string): Promise<string | null>;
+  /**
    * The library's events; the returned function stops them. Null where the browser has no EventSource. `onEvent` gets
    * the event as the daemon sent it (a `LibraryEvent`) where the host has it: the page reads a folder's share progress
    * (`folders/progress`) from it, and reloads the list for every other one. A host that cannot say calls it with none.
@@ -163,10 +169,11 @@ export interface SettingsApi {
   browserMedia?: { only?: boolean };
   /**
    * The address an `<img>` loads one of the gallery's pictures from: a `marketplaces.image?…` route as the daemon names
-   * it, for a host whose page is of the daemon's own origin (the daemon's home page). Without it the page asks the
+   * it, for a host whose page is of the daemon's own origin (the daemon's home page), or that reads the picture itself
+   * (a promise of a `blob:` or `data:` address, or of null for none). Without it the page asks the
    * route with `as=json` and shows the `data:` URL it answers: the page never asks a marketplace's host itself.
    */
-  imageUrl?(route: string): string;
+  imageUrl?(route: string): string | Promise<string | null>;
   /** The language of the pages, where the host keeps a choice (Settings → Language); without it there is no section. */
   language?: LanguageControl;
 }

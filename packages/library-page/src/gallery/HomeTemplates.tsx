@@ -27,6 +27,7 @@ import type { Translate } from '../i18n.ts';
 import { Icon, ICON, isKnownType, tileLook, TypeIcon, typeStyle } from '../look.tsx';
 import { installsText } from '../statistics-view.ts';
 import { needsStartForm } from '../start-form.ts';
+import { usePictureAddress } from '../picture.tsx';
 import { usePage } from '../store.ts';
 import { GalleryImage } from './GalleryImage.tsx';
 import { cardStarts, entriesAnswerOf, marketplacesOf, marketStale, officialCards, type GalleryCard, type ShelfItem } from './logic.ts';
@@ -111,7 +112,8 @@ export function ShelfPic({ item, size }: { item: ShelfItem; size: number }) {
   );
   const src = item.tile?.icon && api.typeIconUrl ? api.typeIconUrl(item.tile.id) : null;
   useEffect(() => setFailed(false), [src]);
-  if (src && !failed) return <img className="oa-shelf-img" src={src} alt="" draggable={false} onError={() => setFailed(true)} />;
+  const shown = usePictureAddress(src);
+  if (shown && !failed) return <img className="oa-shelf-img" src={shown} alt="" draggable={false} onError={() => setFailed(true)} />;
   const icon = item.card?.entry?.icon;
   if (icon) return <GalleryImage route={icon} alt="" className="oa-shelf-img" fallback={art} />;
   return art;

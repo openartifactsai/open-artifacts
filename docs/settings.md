@@ -302,8 +302,9 @@ the new path and keeps your original link.
 ## Settings on the home page
 
 The home page (`open-artifacts open`, or the daemon's address, `http://127.0.0.1:<port>/`) is the library page, the
-same one as Open Artifacts Desktop's home tab, the Open Artifacts page in DeepSeek Harness's sidebar and Antigravity's
-Open Artifacts view. Under its title are three tabs: **Artifacts** (the library, with search, filters, the layout and New
+same one as Open Artifacts Desktop's home tab, the Open Artifacts page in DeepSeek Harness's and
+[Orca's](../plugins/orca/README.md#the-library-page) sidebar and Antigravity's Open Artifacts view. Under its title are
+three tabs: **Artifacts** (the library, with search, filters, the layout and New
 at the end of the row), **Templates** (what the marketplaces and your connected sites offer, to install and start from:
 see [Templates on the home page](custom-types.md#templates-on-the-home-page)) and **Settings**. The Settings tab shows
 the settings in the same place, under the same title and tabs; the sections are listed on the left (a row of pills when
@@ -399,7 +400,8 @@ and check **Customize → Connectors → Custom apps**.
 
 Orca installs its plugin itself. If it’s closed, **Install**, **Update** and **Uninstall** open it in the
 background first. When Orca asks you
-to approve what the plugin may do, the page asks with what it may do and **Approve** goes on. Under **Skill for other agents** it
+to approve what the plugin may do, the page asks with what it may do and **Approve** goes on. An Orca older than 1.4.330
+does not take the plugin: the row says to update Orca. Under **Skill for other agents** it
 lists every global skills folder (installed or not) and every project with a copy of the skill, each with its version
 and Install, Update or Uninstall; **Add Projects…** puts a whole copy into several projects at once (in `.agents/skills`
 by default, with a link to it from `.claude/skills` and any other folder you check or add), and **Update All** brings

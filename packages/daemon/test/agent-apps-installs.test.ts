@@ -603,6 +603,21 @@ test('orca: when it cannot be opened, or its status cannot be read, the install 
   assert.deepEqual(labels(unknown), ['step-plugin-install']);
 });
 
+test('orca: one too old for the plugin says which version it needs, and the plugin installed before stays', async () => {
+  const w = world();
+  const ctx = onMac(w, 'Orca.app', ORCA_CLI);
+  orcaRunning(w);
+  const asked = await runAgentAction(ctx, 'orca', 'install');
+  const approve = /--approve (\S+?)\.$/.exec(asked.error!.message)![1]!;
+  assert.equal((await runAgentAction(ctx, 'orca', 'install', { approve })).ok, true);
+  writeFileSync(join(orcaDir(w), 'fake-old'), '1.4.325');
+  const refused = await runAgentAction(onMac(w, 'Orca.app', ORCA_CLI, w.withVersion('0.26.0')), 'orca', 'update');
+  assert.equal(refused.ok, false);
+  assert.equal(refused.error?.code, 'app_outdated');
+  assert.equal(refused.error?.message, 'Orca 1.4.325 is too old for this plugin, which needs 1.4.330: update Orca, then run again.');
+  assert.deepEqual([refused.app?.plugin.state, refused.app?.plugin.version], ['outdated', '0.25.0']);
+});
+
 test('orca: what its status command says, read as Orca prints it', () => {
   const said = (stdout: string, code = 0): boolean | null => orcaReachable({ code, stdout, stderr: '' });
   // As Orca 1.4 printed it while it was closed.

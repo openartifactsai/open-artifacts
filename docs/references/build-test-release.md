@@ -100,7 +100,7 @@ Each release also includes `open-artifacts-gemini.zip`. The Gemini connector has
   - `media` — bundles `dist/media-providers/media.mjs` from `packages/media-providers/src/bin.ts`, with a `package.json` naming the package and its version and the README: the command source the daemon runs for speech, transcripts, pictures, music, sound effects and video. The only code that calls a vendor's media endpoints; none is in the daemon, the runtime, `model-gateway` or a type. One JavaScript file because Node strips no types inside `node_modules`, where a downloaded copy lives. Not committed; Desktop's `build-runtime.ts` and `build-npm.mjs` require it
   - `opencode` — validates the OpenCode Desktop plugin in `plugins/opencode/gui/`, including the `./gui-experimental` export (`plugin.toml`, contract 1.22), `init.js` and `locales/{en,zh}.json`. The package ships these files as written.
   - `sea` — the single executable `dist/sea/open-artifacts-<platform>-<arch>` for this platform (`scripts/build-sea.mjs`; `--node <file>` or `OPEN_ARTIFACTS_SEA_NODE` picks the Node to embed, an official build of Node 25.5+). Never part of the full build; needs `npm run build` and `node scripts/build-skill.mjs` first.
-- `node scripts/build-plugins.mjs --only <app>` — builds one plugin (`claude-code`, `codex`, `cursor`, `copilot`, `antigravity`, `grok`, `zcode`, `devin`, `hermes`, `workbuddy`, `kimi`, `minimax`, `trae`, `doubao`, `grok-bot`, `chatgpt`, `gemini`, `orca`). Pass `--no-skill` to reuse an already-built skill. `orca` carries no skill: its worker is bundled to `dist/main.mjs`. `doubao` and `grok-bot` carry their light skill and also write `dist/plugins/open-artifacts-<app>.zip`.
+- `node scripts/build-plugins.mjs --only <app>` — builds one plugin (`claude-code`, `codex`, `cursor`, `copilot`, `antigravity`, `grok`, `zcode`, `devin`, `hermes`, `workbuddy`, `kimi`, `minimax`, `trae`, `doubao`, `grok-bot`, `chatgpt`, `gemini`, `orca`). Pass `--no-skill` to reuse an already-built skill. `orca` carries no skill: its worker is bundled to `dist/main.mjs`, and its library page is built for a browser into `dist/page/` (`PAGES` in `scripts/plugin-wrappers.mjs`: `page.js` from `page/boot.ts`, the chunks it imports later, and `page/index.html` as it is); `src/` and `page/` stay out. `doubao` and `grok-bot` carry their light skill and also write `dist/plugins/open-artifacts-<app>.zip`.
 - `node scripts/build-wasm.mjs` — compiles Rust crates under `crates/` and updates committed output under `packages/wasm-*/generated/`.
 
 After a full build, `sh deploy/docker/stage.sh <empty-directory>` prepares the host files the Dockerfile copies into
@@ -177,8 +177,9 @@ ElevenLabs 3 s of music and the shortest sound effect, from Gemini one instrumen
 and never again; and no further call to a vendor that refused the key or the quota. It needs `npm run build` (the
 providers package in `dist/media-providers/` and the built types) and prints a line per vendor and kind.
 
-The Orca plugin's panel tests (`plugins/orca/test/panel.test.tsx`) need Orca installed and run under its own runner,
-`orca plugin test plugins/orca`; they are not in `npm test`.
+The Orca plugin's panel tests (`plugins/orca/panel/panel.test.tsx`) need Orca installed and run under its own runner,
+`orca plugin test plugins/orca/panel`; they are not in `npm test`. Name that folder, not the plugin's: Orca loads sources
+without a bundler, and the worker imports workspace packages.
 
 `scripts/type-skills.test.mjs` (in `npm test`) keeps each built-in type's `SKILL.md` within its size budget and its
 `reference/` files reachable by name: see "What goes in `SKILL.md`" in [artifact-types.md](artifact-types.md).
@@ -574,5 +575,5 @@ Local/first-time helpers:
 - `node scripts/publish-npm.mjs --legacy [--dry-run]` — publish the staged bridge packages from this computer (step 7; refused on CI).
 - `node scripts/publish-npm.mjs --deprecate-legacy [--dry-run]` — deprecate the old names, each pointing at its new package (step 7; `--dry-run` prints the `npm deprecate` calls).
 - `node scripts/publish-plugin-repo.mjs <name> [--build] [--dry-run]` — commit `dist/plugins/<name>/` to that plugin's own repository (`claude-code`, `codex`, `copilot`, `cursor`, `devin`, `zcode`, `hermes`, `antigravity`, `grok`, `workbuddy`) and push the `v<version>` tag from this computer (`--dry-run` says how many paths would change and pushes nothing); `--all` does every one. A new plugin repository is a row in the script's `PLUGIN_REPOS`, an empty public repository, a write-enabled deploy key on it, and that key as the `<APP>_DEPLOY_KEY` secret here (plus the two `env` lines in `publish-npm.yml`). Tested by `scripts/publish-plugin-repo.test.mjs` against local bare repositories.
-- `node scripts/publish-orca-repo.mjs [--build] [--dry-run]` — commit `dist/plugins/orca/` to `openartifactsai/open-artifacts-orca` and push the `v<version>` tag from this computer (`--dry-run` lists the changes and pushes nothing).
+- `node scripts/publish-orca-repo.mjs [--build] [--dry-run]` — commit `dist/plugins/orca/` to `openartifactsai/open-artifacts-orca` and push the `v<version>` tag from this computer (`--dry-run` lists the changes and pushes nothing). It stops when the manifest, `dist/main.mjs`, `dist/page/index.html` or `dist/page/page.js` is missing.
 - `node scripts/publish-skills-repo.mjs [--build] [--dry-run]` — commit the built `skills/open-artifacts/` to `openartifactsai/open-artifacts-skills` and push the `v<version>` tag from this computer (`--dry-run` lists the changes and pushes nothing).

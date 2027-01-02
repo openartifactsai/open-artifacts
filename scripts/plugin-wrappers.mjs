@@ -14,7 +14,8 @@
  * A wrapper is `plugins/<name>/` without its `test/` folder (and the plugin's `LEFT_OUT` folders and files),
  * `node_modules` and `__pycache__`, with its `BUNDLED` files bundled with esbuild into one dependency-free ES module
  * (plugins/zcode's extension, which imports @openartifactsai/harness-kit and which ZCode loads as it is; plugins/orca's
- * `src/main.mjs` into `dist/main.mjs`), and the repository's LICENSE and NOTICE.
+ * `src/main.mjs` into `dist/main.mjs`) and its `PAGES` built for a browser (plugins/orca's library page), and the
+ * repository's LICENSE and NOTICE.
  *
  * A plugin in `LIGHT_SKILL` (plugins/doubao, plugins/minimax, plugins/gemini, plugins/grok-bot) is whole as its wrapper: it carries a light skill of its
  * own instead of the skill, so the copy in `vendor/agent-plugins/` is the complete plugin.
@@ -28,6 +29,8 @@ import { pathToFileURL } from 'node:url';
 
 /** Per plugin, the files bundled in place (paths inside the plugin folder), or `[from, to]`. */
 export const BUNDLED = { zcode: ['extension/index.mjs'], orca: [['src/main.mjs', 'dist/main.mjs']] };
+/** Per plugin, the pages its app shows: the script `from` with what it imports later in files beside it, and `html` as it is. */
+export const PAGES = { orca: [{ html: 'page/index.html', from: 'page/boot.ts', to: 'dist/page', name: 'page' }] };
 /** Plugins that carry no copy of the skill. */
 export const NO_SKILL = new Set(['orca']);
 /**
@@ -41,7 +44,7 @@ export const SKILL_AT = { workbuddy: '.', kimi: '.' };
 /** Where plugin `name` carries the skill, inside the plugin folder (`/`-separated): `skills/open-artifacts`, or `.`. */
 export const skillPathOf = (name) => SKILL_AT[name] ?? 'skills/open-artifacts';
 /** Per plugin, folders and files (inside the plugin folder) left out of the build besides `test/`. */
-export const LEFT_OUT = { orca: ['src'], doubao: ['src', 'README.md', 'README.zh-CN.md'], minimax: ['src'], gemini: ['src', 'README.md', 'README.zh-CN.md'], 'grok-bot': ['README.md', 'README.zh-CN.md'] };
+export const LEFT_OUT = { orca: ['src', 'page', 'panel/panel.test.tsx'], doubao: ['src', 'README.md', 'README.zh-CN.md'], minimax: ['src'], gemini: ['src', 'README.md', 'README.zh-CN.md'], 'grok-bot': ['README.md', 'README.zh-CN.md'] };
 
 /**
  * Plugins that carry a light skill instead of the whole one: apps whose plugins the runtime does not fit in (Doubao
@@ -91,7 +94,7 @@ export function writeWrapper({ repo, name, target }) {
   if (!existsSync(from)) throw new Error(`plugin wrappers: plugins/${name} is not there`);
   rmSync(target, { recursive: true, force: true });
   const leftOut = new Set(['test', ...(LEFT_OUT[name] ?? [])]);
-  cpSync(from, target, { recursive: true, filter: (path) => basename(path) !== 'node_modules' && basename(path) !== '__pycache__' && !leftOut.has(relative(from, path)) });
+  cpSync(from, target, { recursive: true, filter: (path) => basename(path) !== 'node_modules' && basename(path) !== '__pycache__' && !leftOut.has(relative(from, path).replaceAll('\\', '/')) });
   for (const entry of BUNDLED[name] ?? []) {
     const [file, to] = Array.isArray(entry) ? entry : [entry, entry];
     buildSync({
@@ -105,6 +108,24 @@ export function writeWrapper({ repo, name, target }) {
       legalComments: 'none',
       logLevel: 'warning',
     });
+  }
+  for (const { html, from: script, to, name: as } of PAGES[name] ?? []) {
+    buildSync({
+      entryPoints: { [as]: join(from, script) },
+      outdir: join(target, to),
+      bundle: true,
+      splitting: true,
+      minify: true,
+      platform: 'browser',
+      format: 'esm',
+      target: 'es2022',
+      jsx: 'automatic',
+      charset: 'utf8',
+      legalComments: 'none',
+      logLevel: 'warning',
+      define: { 'process.env.NODE_ENV': '"production"' },
+    });
+    cpSync(join(from, html), join(target, to, basename(html)));
   }
   for (const file of ['LICENSE', 'NOTICE']) cpSync(join(repo, file), join(target, file));
   if (LIGHT_SKILL[name]) writeLightSkill({ repo, name, target: join(target, 'skills', 'open-artifacts') });

@@ -20,6 +20,7 @@ import type { Translate } from '../i18n.ts';
 import { PAGE_MOVE_TYPE } from '../import-link.ts';
 import type { PageArtifact, PageFolder } from '../library/routes.ts';
 import { Icon, ICON, TypeIcon, typeStyle } from '../look.tsx';
+import { Thumbnail } from '../picture.tsx';
 import { usePage } from '../store.ts';
 import { since } from '../time.ts';
 import { Dialog } from './Dialog.tsx';
@@ -60,10 +61,7 @@ function CellPicture({ cell }: { cell: Cell }) {
   return (
     <span className="oa-folder-cell" data-kind="artifact" style={typeStyle(artifact.type)}>
       {url !== null && !broken ? (
-        <picture>
-          {dark && <source media="(prefers-color-scheme: dark)" srcSet={dark} />}
-          <img src={url} alt="" draggable={false} loading="lazy" onError={() => setBroken(true)} />
-        </picture>
+        <Thumbnail src={url} dark={dark} onError={() => setBroken(true)} />
       ) : (
         <span className="oa-folder-cell-glyph">
           <TypeIcon type={artifact.type} size={16} />
