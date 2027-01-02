@@ -5,7 +5,7 @@
  * reverse proxy) and `OA_ASSETS_DIR` (default: this checkout's built
  * `dist/server`, with the editors the embedded type server serves). `OA_DATABASE_URL` moves the catalog out of the
  * data folder into Postgres (`database-env.ts`), and `OA_ARTIFACTS_URL` the artifacts into Azure Blob Storage
- * (`azure-blob.ts`), with `OA_ARTIFACTS_CACHE_MB` (default 1024) of copies on this disk (`artifact-folders.ts`).
+ * or S3 (`artifacts-env.ts`), with `OA_ARTIFACTS_CACHE_MB` (default 1024) of copies on this disk (`artifact-folders.ts`).
  */
 
 import { existsSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ConfigError } from '../core/config.ts';
-import { parseArtifactsEnv, type BlobSettings } from './azure-blob.ts';
+import { parseArtifactsEnv, type ArtifactsSettings } from './artifacts-env.ts';
 import { parseDatabaseEnv, type PostgresSettings } from './database-env.ts';
 
 export interface NodeHostEnv {
@@ -26,7 +26,7 @@ export interface NodeHostEnv {
   /** The catalog's Postgres database; absent, it is `<dataDir>/host.db` (SQLite). */
   database?: PostgresSettings | null;
   /** Where the artifacts and published types are kept; absent, in the data folder. */
-  artifacts?: BlobSettings | null;
+  artifacts?: ArtifactsSettings | null;
   /** With `artifacts`: how many bytes of copies stay on this disk, about. */
   artifactsCacheBytes?: number;
 }

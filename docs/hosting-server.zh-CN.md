@@ -248,6 +248,28 @@ aws cloudformation deploy --stack-name open-artifacts --template-file deploy/aws
 
 想在 Azure 上运行、又不想照看服务器，见 [Azure Container Apps 上的站点](hosting-azure.zh-CN.md)。
 
+## 作品放在 S3
+
+作品默认放在服务器的磁盘上，也可以改放到 S3 存储桶。在 `.env` 里设置
+
+```bash
+OA_ARTIFACTS_URL=s3://my-bucket/open-artifacts
+AWS_REGION=eu-west-1
+HOST_STOP_GRACE=120s
+```
+
+再运行 `docker compose up -d`。之后磁盘上只有正在使用的作品的副本；原来就在磁盘上的作品，会在这次启动时上传。
+**检查：** 日志出现 `The artifact folders on this disk are in the store.`
+
+- **登录。** 在 EC2 上，站点使用实例的角色，前提是实例的 metadata hop limit 是 2（上面的 CloudFormation 模板设的是 1，
+  它的角色也没有访问这种存储桶的权限）。在别处，把 `AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY` 写进 `.env`。
+- **不用亚马逊的服务**时，把地址写进 `AWS_ENDPOINT_URL_S3`。这个服务必须支持条件写入；站点每次启动都会试一下，不支持就不启动。
+- **备份。** 账号、分享和标题仍在磁盘上的目录库里，所以还是需要 `deploy/backup.sh`，只是它备份的 `artifacts/` 里只有
+  副本。存储桶也要备份，例如打开版本控制并使用 AWS Backup。
+
+需要哪些权限、试过哪些服务，见[站点的 README](../packages/host/README.md#artifacts-in-s3)（英文）。这里不用 Docker 运行过，
+没有用亚马逊的 S3 运行过。
+
 ## 升级
 
 ```bash

@@ -31,7 +31,7 @@ export interface BlobSettings {
 }
 
 /** `OA_ARTIFACTS_URL` and `OA_ARTIFACTS_KEY`, or null when artifacts stay in the data folder. */
-export function parseArtifactsEnv(env: Record<string, string | undefined>): BlobSettings | null {
+export function parseBlobEnv(env: Record<string, string | undefined>): BlobSettings | null {
   const text = env.OA_ARTIFACTS_URL?.trim();
   const key = env.OA_ARTIFACTS_KEY?.trim() || null;
   if (!text) {
@@ -48,7 +48,6 @@ export function parseArtifactsEnv(env: Record<string, string | undefined>): Blob
   } catch {
     return refuse(`is not an address: write ${example}.`);
   }
-  if (url.protocol === 's3:') refuse('names S3, which is not supported yet: only Azure Blob Storage is.');
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) refuse(`must start with https:// (${example}).`);
   // A shared access signature would sit in the address, end some day, and be logged with it.

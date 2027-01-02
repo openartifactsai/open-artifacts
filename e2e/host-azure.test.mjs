@@ -1,7 +1,8 @@
 // End-to-end test of a cloud host that keeps nothing on its own disk (`OA_ARTIFACTS_URL`, and `OA_DATABASE_URL` when a
-// Postgres server is at hand), in Chrome: the setup for Azure Container Apps, where a container's disk goes with it.
+// Postgres server is at hand), in Chrome: the setup for a container platform, where a container's disk goes with it.
 //
-// The artifacts are in a stand-in for Azure Blob Storage in this process (`packages/host/test/blob-server.ts`). `import`
+// The artifacts are in a stand-in for Azure Blob Storage in this process (`packages/host/test/blob-server.ts`), and, when
+// `OA_TEST_S3_URL` and the AWS SDK's variables name one, in a real service that speaks S3. `import`
 // puts a whiteboard there, and leaves nothing in the data folder. The owner opens it on a host that has never seen it,
 // and writes a note on the page. The host is then killed, with no chance to save anything, and its data folder deleted; a
 // new host takes its place, and the open tab, reloaded, shows the note.
@@ -16,8 +17,11 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
+import { openArtifactsStore, parseArtifactsEnv } from '../packages/host/src/node/artifacts-env.ts';
 import { startBlobServer } from '../packages/host/test/blob-server.ts';
+import { makeBucket } from '../packages/host/test/s3-bucket.ts';
 import { realDatabase } from '../packages/host/test/postgres-shim.ts';
 import { findChrome, launch } from './lib/browser.mjs';
 import { inFramedPage, writeNote } from './lib/host-page.mjs';
@@ -28,6 +32,30 @@ const T = { timeout: 120000 };
 const MAIN = path.join(repoRoot, 'packages', 'host', 'src', 'node', 'main.ts');
 const SAMPLE = path.join(repoRoot, 'test-artifacts', 'whiteboard', 'elements');
 const DATABASE = process.env.OA_TEST_DATABASE_URL;
+const S3 = process.env.OA_TEST_S3_URL;
+
+/** Where the artifacts are: the host's settings for it, and how its log names it. */
+const STORES = {
+  'Azure Blob Storage': {
+    async start() {
+      const { env, stop } = await startBlobServer();
+      return { env, stop, place: /artifacts: http:\/\/127\.0\.0\.1:\d+\/devstoreaccount1\/site/ };
+    },
+  },
+  S3: {
+    skip: !S3 && 'OA_TEST_S3_URL names no bucket',
+    async start() {
+      await makeBucket(S3);
+      const folder = `e2e-${randomBytes(4).toString('hex')}`;
+      const env = { OA_ARTIFACTS_URL: `${S3.replace(/\/+$/, '')}/${folder}` };
+      const stop = async () => {
+        const store = await openArtifactsStore(parseArtifactsEnv(env));
+        for await (const key of store.list('')) await store.delete(key);
+      };
+      return { env, stop, place: new RegExp(`artifacts: .*/${folder}`) };
+    },
+  },
+};
 
 function skip() {
   if (browserOff || !findChrome()) return 'no browser (E2E_BROWSER=0 or no Chrome)';
@@ -66,7 +94,7 @@ const health = async port => {
   }
 };
 
-describe('a cloud host with its artifacts in object storage', { skip: skip() }, () => {
+for (const [name, { start, skip: missing }] of Object.entries(STORES)) describe(`a cloud host with its artifacts in object storage: ${name}`, { skip: skip() || missing }, () => {
   const ctx = { hosts: [], data: null };
 
   /** Starts a host with a data folder of its own; resolves once it answers its health check as `ready` says. */
@@ -89,7 +117,7 @@ describe('a cloud host with its artifacts in object storage', { skip: skip() }, 
     return host;
   };
   const active = answer => !!answer && !answer.standby;
-  const stored = () => JSON.parse(ctx.blobs.text(`artifacts/${ctx.id}/index.json`)).files;
+  const stored = async () => JSON.parse(Buffer.from((await ctx.store.get(`artifacts/${ctx.id}/index.json`)).bytes).toString()).files;
   const noteOnPage = (page, id) => inFramedPage(page, `document.querySelector('[data-wb-id="${id}"]')?.textContent ?? null`);
   const open = async () => {
     const page = await ctx.browser.load(`${ctx.app}/a/${ctx.id}`, { ready: "!!document.querySelector('iframe')", ignore: [/./] });
@@ -100,12 +128,13 @@ describe('a cloud host with its artifacts in object storage', { skip: skip() }, 
 
   before(async () => {
     process.on('exit', killAll);
-    ctx.blobs = await startBlobServer();
+    ctx.storage = await start();
+    ctx.store = await openArtifactsStore(parseArtifactsEnv(ctx.storage.env));
     const port = await freePort();
     ctx.app = `http://localhost:${port}`;
     ctx.env = {
       ...process.env,
-      ...ctx.blobs.env,
+      ...ctx.storage.env,
       ...(DATABASE ? { OA_DATABASE_URL: await realDatabase(DATABASE) } : {}),
       OA_BIND: '127.0.0.1',
       OA_APP_ORIGIN: ctx.app,
@@ -136,7 +165,7 @@ describe('a cloud host with its artifacts in object storage', { skip: skip() }, 
     killAll();
     await Promise.all(ctx.hosts.map(host => host.exited));
     process.off('exit', killAll);
-    await ctx.blobs?.stop();
+    await ctx.storage?.stop();
     removeTmp();
   });
 
@@ -145,12 +174,12 @@ describe('a cloud host with its artifacts in object storage', { skip: skip() }, 
     assert.equal(fs.existsSync(path.join(ctx.host.data, 'artifacts', ctx.id)), false, 'nor has the host one before it is opened');
     ctx.page = await open();
     assert.ok(fs.existsSync(path.join(ctx.host.data, 'artifacts', ctx.id, 'db')));
-    assert.match(ctx.host.log, /artifacts: http:\/\/127\.0\.0\.1:\d+\/devstoreaccount1\/site/);
+    assert.match(ctx.host.log, ctx.storage.place);
   });
 
   it('a note written on the page survives the host, killed, and its disk', T, async () => {
     assert.equal(await writeNote(ctx.page, 'keep-me', 'Outlives the container'), 200);
-    assert.ok(await until(() => 'db/elements/keep-me.json' in stored(), 10000), 'the note did not reach the store');
+    assert.ok(await until(async () => 'db/elements/keep-me.json' in (await stored()), 10000), 'the note did not reach the store');
     ctx.host.child.kill('SIGKILL');
     await ctx.host.exited;
     fs.rmSync(path.join(ctx.host.data, 'artifacts'), { recursive: true });

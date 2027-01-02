@@ -51,6 +51,15 @@ services:
       # without installing it. A setting written {"env": "NAME"} reads NAME: add it here too (NAME: ${NAME:-}).
       OA_PLUGINS: ${OA_PLUGINS:-}
       OA_PLUGINS_FILE: ${OA_PLUGINS_FILE:-}
+      # The artifacts in S3 or Azure Blob Storage instead of the oa-data volume (docs/hosting-server.md, "Artifacts in S3").
+      OA_ARTIFACTS_URL: ${OA_ARTIFACTS_URL:-}
+      OA_ARTIFACTS_KEY: ${OA_ARTIFACTS_KEY:-}
+      OA_ARTIFACTS_CACHE_MB: ${OA_ARTIFACTS_CACHE_MB:-}
+      AWS_REGION: ${AWS_REGION:-}
+      AWS_ENDPOINT_URL_S3: ${AWS_ENDPOINT_URL_S3:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
       # Only Caddy reaches the host (its ports are not published), and Caddy sets X-Forwarded-Host/-Proto itself.
       OA_TRUST_PROXY: "1"
       # The on-demand TLS ask endpoint, for Caddy on this private network only.
@@ -62,7 +71,7 @@ services:
     expose:
       - "4900"
       - "4901"
-    stop_grace_period: 30s
+    stop_grace_period: ${HOST_STOP_GRACE:-30s}
     logging:
       driver: json-file
       options: { max-size: 10m, max-file: "5" }

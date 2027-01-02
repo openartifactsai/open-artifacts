@@ -2213,7 +2213,7 @@ suite becomes a source and the first dialog has none.
 
 **A cloud host that keeps nothing on its disk** (`host-azure.test.mjs`, Chrome only)
 
-- A Node host started from source with its artifacts in a stand-in for Azure Blob Storage (`packages/host/test/blob-server.ts`, in the test's process), behind a small TCP relay that stands for the platform's ingress. With `OA_TEST_DATABASE_URL` (a Postgres server where databases may be made) the catalog is there too, and every host starts with an empty data folder; without it the catalog is SQLite, whose file goes along.
+- A Node host started from source with its artifacts in a stand-in for Azure Blob Storage (`packages/host/test/blob-server.ts`, in the test's process), behind a small TCP relay that stands for the platform's ingress. With `OA_TEST_S3_URL` (and the AWS SDK's variables) it all runs once more with the artifacts in that bucket, on a real service that speaks S3 ([how to start one](../docs/references/build-test-release.md)). With `OA_TEST_DATABASE_URL` (a Postgres server where databases may be made) the catalog is there too, and every host starts with an empty data folder; without it the catalog is SQLite, whose file goes along.
 - `import` puts a whiteboard in the store and leaves no copy; the owner opens it on a host that has never had it, whose log names the store.
 - A note written on the page reaches the store. The host is killed with SIGKILL, its artifacts deleted from the disk, and a new host started: the reloaded page shows the note.
 - With Postgres: a third host starts while the second serves, and its health check says `standby`. A note is written on the old one, which is then told to stop and exits with 0; the page, now on the new host, shows that note. Skipped without a server.

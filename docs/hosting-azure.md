@@ -299,4 +299,4 @@ you made one (`az ad app delete --id <appId>`). **Not run here.**
   long as the database, and what people did on a page in the last second or so before it can be lost.
 - **Costs** go on around the clock: the container (it never scales to zero), the database, the registry, the logs, and a
   little storage.
-- **Several hosts at once** are not supported, and neither is S3.
+- **Several hosts at once** are not supported.

@@ -1,5 +1,5 @@
 # Each test runner builds its own checkout. Typechecking only needs the sources.
-# The unit runner also checks npm staging and packaged plugins. Postgres and Azurite serve the host tests.
+# The unit runner also checks npm staging and packaged plugins. Postgres, Azurite and an S3 gateway serve the host tests.
 name: Check
 
 on:
@@ -52,6 +52,14 @@ jobs:
       azurite:
         image: mcr.microsoft.com/azure-storage/azurite:3.38.0
         ports: ['10000:10000']
+      s3:
+        image: versity/versitygw:v1.12.0
+        env:
+          VGW_BACKEND: posix
+          VGW_BACKEND_ARG: /tmp
+          ROOT_ACCESS_KEY: oa-test-access
+          ROOT_SECRET_KEY: oa-test-secret
+        ports: ['7070:7070']
     steps:
       - *checkout
       - *node
@@ -70,6 +78,11 @@ jobs:
           SUITE: ${{ matrix.suite }}
           OA_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
           OA_TEST_BLOB_URL: http://127.0.0.1:10000/devstoreaccount1/site
+          OA_TEST_S3_URL: s3://oa-test/site
+          AWS_ENDPOINT_URL_S3: http://127.0.0.1:7070
+          AWS_REGION: us-east-1
+          AWS_ACCESS_KEY_ID: oa-test-access
+          AWS_SECRET_ACCESS_KEY: oa-test-secret
 
       - name: Build the skill and stage npm packages
         if: matrix.suite == 'unit'

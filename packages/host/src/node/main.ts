@@ -22,7 +22,7 @@
  * Settings come from the environment: `HostConfig`'s (`OA_APP_ORIGIN`, `OA_CONTENT_ORIGIN`, `OA_SIGNING_KEYS`,
  * `OA_AUTH`, …), the Node ones (`OA_DATA_DIR`, `OA_PORT`, `OA_BIND`, `OA_ASSETS_DIR`), `OA_DATABASE_URL` and
  * `OA_DATABASE_AUTH` (the catalog in Postgres, with one active host at a time), `OA_ARTIFACTS_URL`, `OA_ARTIFACTS_KEY`
- * and `OA_ARTIFACTS_CACHE_MB` (the artifacts in Azure Blob Storage), `OA_UI_DIR` (a built
+ * and `OA_ARTIFACTS_CACHE_MB` (the artifacts in Azure Blob Storage or S3, the latter with AWS's own `AWS_…` variables), `OA_UI_DIR` (a built
  * `dist/daemon`), `OA_TRUST_PROXY=1` (honour `X-Forwarded-Host`/`-Proto`) and `OA_INTERNAL_PORT`/`OA_INTERNAL_BIND`
  * (the internal listener with the on-demand TLS ask endpoint, `tls-ask.ts`; off when unset), and the plugin list:
  * `OA_PLUGINS` (JSON), which wins over the file `OA_PLUGINS_FILE` (default `<dataDir>/plugins.json`; see `plugins.ts`).
@@ -49,7 +49,7 @@ import { parseTrashDays } from '../core/catalog/trash.ts';
 import { LINK_ACCESS_TTL_MS, LINK_REFRESH_TTL_MS, LINK_SCOPE } from '../core/link/services.ts';
 import type { HostConfig } from '../core/types.ts';
 import { keptFolders, localFolders, makeFolder } from './artifact-folders.ts';
-import { openBlobStore } from './azure-blob.ts';
+import { openArtifactsStore } from './artifacts-env.ts';
 import { describeDatabase } from './database-env.ts';
 import { dataDirOf, parseNodeEnv } from './env.ts';
 import { HOST_VERSION, importInto, openCatalog, startHost } from './host.ts';
@@ -250,7 +250,7 @@ async function importCommand(env: Env, args: string[]): Promise<void> {
   try {
     const ownerUser = await ownerFor(catalog, config, ownerEmail);
     const id = newArtifactId();
-    const store = node.artifacts ? openBlobStore(node.artifacts) : null;
+    const store = node.artifacts ? await openArtifactsStore(node.artifacts) : null;
     await store?.check();
     const kept = store && keptFolders({ dataDir: node.dataDir, store, log });
     const folders = kept ?? localFolders(node.dataDir);

@@ -2612,15 +2612,17 @@ one per artifact where the adapter names it (`sendChoiceOf`, Sheets). Only the b
   - *One active host* (`lease.ts`: `SiteLease`; `front.ts`): with Postgres, the listener opens before the lock is held,
     says `standby` on the health check and holds requests until the host opens. With SQLite, `host.lock` in the data
     folder is locked, and a second host refuses to start.
-  - *Artifacts in an object store* (`artifact-folders.ts` over `object-store.ts`; `azure-blob.ts` with
-    `OA_ARTIFACTS_URL`): everything on the host still works on a plain folder. Ask `folders.ready(id)` before using one,
+  - *Artifacts in an object store* (`artifact-folders.ts` over `object-store.ts`; `artifacts-env.ts` picks
+    `azure-blob.ts` or `s3.ts` by `OA_ARTIFACTS_URL`): everything on the host still works on a plain folder. Ask `folders.ready(id)` before using one,
     `await folders.saved(id)` before telling a client that something is saved, and call `folders.changed(id)` after
     other writes. A save uploads contents by their SHA-256, then the index with `If-Match`, then deletes what nothing
     names; a refused index means that another host took over, and this one ends. A copy that differs from the store and
     is not known as this disk's own goes to `set-aside/`, never away; a save whose answer was lost is remembered
     (`tried`), since the store may have it. Published types' packages are kept beside them
-    (`site-types.ts`). Another store is another `ObjectStore`.
-  - `azure-identity.ts` gets managed identity tokens for both, with no Azure SDK.
+    (`site-types.ts`). Another store is another `ObjectStore`; `s3.ts` is over the AWS SDK (loaded only
+    with an `s3://` address), which finds region, credentials and endpoint itself. Its `check()` refuses a service that
+    ignores `If-Match` or `If-None-Match`, because the hand-over between hosts rests on them.
+  - `azure-identity.ts` gets managed identity tokens for Blob Storage and Postgres, with no Azure SDK.
 
 - **Page artifacts on the Node site** (`packages/host/src/node/frames.ts`, `core/page-host.ts`): the rooms send
   `/page/…` on an artifact's content host (the inner shell and its API, under the viewer's page token) and every page

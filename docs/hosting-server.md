@@ -263,6 +263,30 @@ and data transfer. `deploy/aws/README.md` has upgrades and restore on the instan
 
 For a server you do not have to look after, on Azure, see [A site on Azure Container Apps](hosting-azure.md).
 
+## Artifacts in S3
+
+Artifacts are kept on the server's disk. They can be in an S3 bucket instead: in `.env`, set
+
+```bash
+OA_ARTIFACTS_URL=s3://my-bucket/open-artifacts
+AWS_REGION=eu-west-1
+HOST_STOP_GRACE=120s
+```
+
+and run `docker compose up -d`. The disk then holds copies of what is in use. Artifacts that are already there are
+uploaded at that start. **Check:** the log says `The artifact folders on this disk are in the store.`
+
+- **Signing in.** On EC2 the host uses the instance's role, if the instance's metadata hop limit is 2 (the CloudFormation
+  template above sets 1, and its role has no access to such a bucket). Elsewhere, set `AWS_ACCESS_KEY_ID` and
+  `AWS_SECRET_ACCESS_KEY` in `.env`.
+- **Another service than Amazon's** goes in `AWS_ENDPOINT_URL_S3`. It has to have conditional writes; the host tries that
+  when it starts, and does not start without.
+- **Backups.** Accounts, sharing and titles stay in the catalog on the disk, so `deploy/backup.sh` is still needed for
+  them, but its `artifacts/` then has only the copies. Back up the bucket too, for example with versioning and AWS Backup.
+
+The permissions, and which services were tried, are in
+[the host's README](../packages/host/README.md#artifacts-in-s3). Run here without Docker, and not with Amazon's S3.
+
 ## Upgrades
 
 ```bash

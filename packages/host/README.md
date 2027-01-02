@@ -11,8 +11,8 @@ For your own second device, the local daemon can [serve your library over HTTPS]
 
 - one process;
 - one SQLite catalog of users, grants, links and sessions (or a Postgres database);
-- one folder of artifacts, in the same layout the local daemon uses (or an Azure Blob Storage container, with copies
-  here of the ones in use);
+- one folder of artifacts, in the same layout the local daemon uses (or an Azure Blob Storage container or an
+  S3 bucket, with copies here of the ones in use);
 - the same type servers and editors as the local app.
 
 **What it is not:**
@@ -32,7 +32,7 @@ were not available on the machine where it was written.
 - [The two origins](#the-two-origins)
 - [Deploy with Docker and Caddy](#deploy-with-docker-and-caddy)
 - [Settings](#settings)
-- [Without a disk to keep](#without-a-disk-to-keep-postgres-and-azure-blob-storage)
+- [Without a disk to keep](#without-a-disk-to-keep-postgres-and-object-storage)
 - [Sign-in](#sign-in)
 - [Accounts and sharing](#accounts-and-sharing)
 - [Getting artifacts onto the host](#getting-artifacts-onto-the-host)
@@ -334,10 +334,13 @@ that; do not set it on a real site.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `OA_DATA_DIR` | `~/.open-artifacts-host` (`~/.open-artifact-host` when only that one exists: a host set up before 0.23) | The catalog (`host.db`), `artifacts/`, and `keys.json` on localhost. The Docker image sets `/data`. One host at a time: a second one on the same folder refuses to start. |
-| `OA_DATABASE_URL` | none: `host.db` in the data folder | The catalog's Postgres database (tested on version 17), `postgres://user:password@host:5432/database`. See [Without a disk to keep](#without-a-disk-to-keep-postgres-and-azure-blob-storage). |
+| `OA_DATABASE_URL` | none: `host.db` in the data folder | The catalog's Postgres database (tested on version 17), `postgres://user:password@host:5432/database`. See [Without a disk to keep](#without-a-disk-to-keep-postgres-and-object-storage). |
 | `OA_DATABASE_AUTH` | `password` | `azure` signs in to the database with the Azure managed identity the host runs as; the address then has the identity's name as its user and no password. |
-| `OA_ARTIFACTS_URL` | none: `artifacts/` and `types/` in the data folder | The Azure Blob Storage container the artifacts and published types are kept in, `https://<account>.blob.core.windows.net/<container>`, with a folder after it if you like. The data folder then holds copies of what is in use. |
-| `OA_ARTIFACTS_KEY` | none: the managed identity | A key of that storage account, for a host that runs outside Azure. |
+| `OA_ARTIFACTS_URL` | none: `artifacts/` and `types/` in the data folder | Where the artifacts and published types are kept: an Azure Blob Storage container, `https://<account>.blob.core.windows.net/<container>`, or an S3 bucket, `s3://<bucket>`, with a folder after it if you like. The data folder then holds copies of what is in use. See [Artifacts in S3](#artifacts-in-s3). |
+| `OA_ARTIFACTS_KEY` | none: the managed identity | A key of that storage account, for a host that runs outside Azure. Not for S3, which has the next three, and whatever else the AWS SDK reads. |
+| `AWS_REGION` | none | The S3 bucket's region. Required; for another service than Amazon's, what that one calls its region (often `us-east-1`). |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | none: the IAM role the host runs as | An access key for the S3 bucket; the session token only with temporary credentials, which cannot be renewed. |
+| `AWS_ENDPOINT_URL_S3` | `AWS_ENDPOINT_URL`, or Amazon's | The address of another service that speaks S3. Use `https://` unless it is on the same private network: the files are not encrypted on the way otherwise. |
 | `OA_ARTIFACTS_CACHE_MB` | `1024` | About how much of the disk those copies may take. The ones used longest ago go first; an open artifact stays, so it can be more. |
 | `OA_PORT` | `4900` | The public port. |
 | `OA_BIND` | `127.0.0.1` | The address to listen on. The Docker image sets `0.0.0.0`. |
@@ -366,13 +369,13 @@ that; do not set it on a real site.
 | `OA_OAUTH_CLIENTS` | none | Pre-registered OAuth clients: `[{"client_id":"…","client_name":"…","redirect_uris":["https://…"]}]`. |
 | `OA_MCP_EVENTS` | off | Feedback as MCP events (Beta): `/mcp` also serves MCP revision `2026-07-28` with the Events extension. `1` offers `poll` and `push`; a comma-separated list offers exactly those of `poll`, `push`, `webhook`. `webhook` (the host POSTs events to URLs clients subscribe) is on only when named. Another word stops the host with a configuration error. |
 
-## Without a disk to keep: Postgres and Azure Blob Storage
+## Without a disk to keep: Postgres and object storage
 
 A container platform (Azure Container Apps, Kubernetes, Cloud Run, ECS) gives a container a disk that goes with it, and
 starts the new container before it stops the old one. Two settings make the host fit that. Each works on its own:
 
 - `OA_DATABASE_URL` puts the catalog (accounts, sharing, titles, the trash, sign-ins) in **Postgres**.
-- `OA_ARTIFACTS_URL` puts the artifacts' files and the published types in **Azure Blob Storage**. S3 is not supported yet.
+- `OA_ARTIFACTS_URL` puts the artifacts' files and the published types in **Azure Blob Storage** or **S3**.
 
 A new container needs nothing else but its settings: give it `OA_SIGNING_KEYS` and `OA_OWNER_KEY`, and plugins through
 `OA_PLUGINS` and files in the image.
@@ -405,7 +408,7 @@ The first start makes the tables. The certificate is checked for any server outs
   refused, it would be done twice.
 - While the store does not answer, open artifacts keep working and are saved once it is back. Others say that their
   files cannot be reached right now.
-- Give each site a container, or a folder in one, of its own.
+- Give each site a container or bucket, or a folder in one, of its own.
 - Run such a host on Linux or macOS. Windows does not let a file be replaced while it is read for the store, so a change
   made at that moment can fail there.
 - On a disk that outlives its host, a copy is deleted only when the store is known to have what it holds. One with changes
@@ -418,6 +421,44 @@ Postgres database.
 
 **Checked here** on Postgres 17 and with a stand-in for Blob Storage, and against Azurite, Microsoft's emulator; the image
 too, in containers. **Not on Azure itself.**
+
+### Artifacts in S3
+
+```sh
+OA_ARTIFACTS_URL=s3://my-bucket/open-artifacts   # the folder is optional
+AWS_REGION=eu-west-1
+```
+
+**Signing in.** The host uses the AWS SDK for JavaScript, which looks for credentials in
+[its usual places](https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/setting-credentials-node.html): an
+access key in the environment, `~/.aws`, the role of an EKS service account, an ECS task or an EC2 instance. Prefer a role:
+its credentials are renewed by themselves. In a container on EC2, the instance's metadata hop limit has to be 2 for its
+role to be found.
+
+The role or the key needs this much. Without `s3:ListBucket`, S3 does not say that an object is missing:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::my-bucket" },
+    { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], "Resource": "arn:aws:s3:::my-bucket/open-artifacts/*" }
+  ]
+}
+```
+
+Keep the bucket private: nobody but the host reads it.
+
+**Other services that speak S3.** Set `AWS_ENDPOINT_URL_S3`; the bucket goes in the path. The service has to have
+**conditional writes** (`If-Match` and `If-None-Match` on `PutObject`): they are what keeps a host that was replaced from
+writing over the next one's work. Some services take the condition and write all the same, so the host tries it each time
+it starts, with a small object it deletes again, and does not start on one that does.
+
+| | |
+| --- | --- |
+| Versity S3 Gateway 1.12.0, SeaweedFS 4.60 | Work, run here. |
+| Garage 2.4.1 | Refused, run here: it does not keep to the conditions. |
+| Amazon S3 | Has conditional writes. **Not run here.** |
 
 ## Sign-in
 
@@ -892,14 +933,14 @@ docker compose up -d --build
 Compose gives the host 30 seconds to stop on SIGTERM. The host closes its connections and the catalog, then exits.
 Expect a short outage while the new container starts.
 
-With `OA_ARTIFACTS_URL`, give a container more time to stop (120 seconds is plenty): it saves what is not saved yet
-first.
+With `OA_ARTIFACTS_URL`, give a container more time to stop (120 seconds is plenty; `HOST_STOP_GRACE=120s` in the compose
+set-up's `.env`): it saves what is not saved yet first.
 
 ## Backup and restore
 
 With `OA_DATABASE_URL` and `OA_ARTIFACTS_URL`, back up those two with their own tools (point-in-time restore of both on
-Azure: [docs/hosting-azure.md](../../docs/hosting-azure.md#backup-and-restore)); the data folder holds nothing that is
-not there. Restore both to the same moment. `deploy/backup.sh` is for a site that keeps everything in its data folder.
+Azure: [docs/hosting-azure.md](../../docs/hosting-azure.md#backup-and-restore); for a bucket in S3, AWS Backup, which needs
+versioning turned on); the data folder holds nothing that is not there. Restore both to the same moment. `deploy/backup.sh` is for a site that keeps everything in its data folder.
 
 `deploy/backup.sh` writes one `.tar.gz` with three things in it:
 
@@ -994,7 +1035,7 @@ backup stop working.
 - **The host ends with "no longer the site's active one", or with "was saved … by another host".**
   - Its database session ended, or, with `OA_ARTIFACTS_URL`, another host saved the same artifact. Let the platform
     start it again. When it keeps happening, look for a pooler in front of the database, or for a second site that
-    uses the same storage container.
+    uses the same storage container or bucket.
 - **The host refuses to start.**
   - The message names the variable and what is wrong with it, for example
     `OA_SIGNING_KEYS is required` or `OA_CONTENT_ORIGIN must be a different site from OA_APP_ORIGIN` (the message

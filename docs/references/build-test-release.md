@@ -263,9 +263,16 @@ A failing shard lets the others finish. A new push replaces an earlier PR run, w
 
 The Ubuntu unit runner also runs `node scripts/build-skill.mjs`, `node scripts/build-npm.mjs` (including declaration
 emit) and `npm run test:packaging` (packaged plugins and runtime lifecycles). Each Ubuntu test job has its own
-Postgres and Azurite services named by `OA_TEST_DATABASE_URL` and `OA_TEST_BLOB_URL`. Without them, as on
+Postgres, Azurite and Versity S3 Gateway services named by `OA_TEST_DATABASE_URL`, `OA_TEST_BLOB_URL` and
+`OA_TEST_S3_URL` (an `s3://` address, with the AWS SDK's variables). Without them, as on
 Windows, the external catalog, hand-over and storage tests skip. The catalog still runs on PGlite. For a local
-run, point the database variable at a server that allows creating and dropping databases.
+run, point the database variable at a server that allows creating and dropping databases. For S3, start the gateway CI
+uses, and give the tests (`packages/host/test/s3.test.ts`, `e2e/host-azure.test.mjs`) its address; they make the bucket:
+
+```bash
+docker run --rm -p 127.0.0.1:7070:7070 -e VGW_BACKEND=posix -e VGW_BACKEND_ARG=/tmp -e ROOT_ACCESS_KEY=oa-test-access -e ROOT_SECRET_KEY=oa-test-secret versity/versitygw:v1.12.0
+export OA_TEST_S3_URL=s3://oa-test/site AWS_ENDPOINT_URL_S3=http://127.0.0.1:7070 AWS_REGION=us-east-1 AWS_ACCESS_KEY_ID=oa-test-access AWS_SECRET_ACCESS_KEY=oa-test-secret
+```
 
 Windows checks out with LF line endings. Its unit runner reuses the build for serial Desktop acceptance, code pack,
 downloads, HTTP teardown, menu, navigation, offline, settings, unsaved-tab recovery and release tests. It then runs

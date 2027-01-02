@@ -14,6 +14,7 @@
     "./page-pictures": "./src/node/page-pictures.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1200.0",
     "@openartifactsai/host-plugin": "0.43.5",
     "@openartifactsai/protocol": "0.43.5",
     "@openartifactsai/runtime": "0.43.5",

@@ -37,7 +37,7 @@ import { hostKindOf, wrongHostResponse } from '../core/page-token.ts';
 import { PageThumbnails, type PagePicture, type PagePictures } from '../core/thumbnails.ts';
 import { nodeHandler, sendResponse } from './adapter.ts';
 import { keptFolders, localFolders, makeFolder, type KeptFolders } from './artifact-folders.ts';
-import { openBlobStore } from './azure-blob.ts';
+import { openArtifactsStore } from './artifacts-env.ts';
 import { dispatchByHost } from './content.ts';
 import { describeDatabase, type PostgresSettings } from './database-env.ts';
 import type { NodeHostEnv } from './env.ts';
@@ -174,7 +174,7 @@ async function takeSite(options: StartHostOptions, log: (line: string) => void):
   const { config, env } = options;
   await makeDataDir(env.dataDir);
   // Before the site's turn is asked for: a host that cannot reach its storage must not take the site from one that can.
-  const store = env.artifacts ? openBlobStore(env.artifacts) : null;
+  const store = env.artifacts ? await openArtifactsStore(env.artifacts) : null;
   await store?.check();
   const front = createFront({ version: HOST_VERSION, ...(options.trustProxy ? { trustProxy: true } : {}) });
   let lost = false;

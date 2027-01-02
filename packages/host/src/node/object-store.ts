@@ -1,6 +1,6 @@
 /**
  * Where a host keeps files outside its own disk: named objects, written whole. What a cloud's storage has to do for
- * `artifact-folders.ts`; `azure-blob.ts` is one, and another service is another implementation of this.
+ * `artifact-folders.ts`; `azure-blob.ts` and `s3.ts` are two, and another service is another implementation of this.
  */
 export interface ObjectStore {
   /** Where it is, for the log (no secret). */

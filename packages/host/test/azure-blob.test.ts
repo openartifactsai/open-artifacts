@@ -7,7 +7,8 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { after, before, describe, it, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ConfigError } from '../src/core/config.ts';
-import { openBlobStore, parseArtifactsEnv, sharedKeyAuthorization, type BlobSettings } from '../src/node/azure-blob.ts';
+import { parseArtifactsEnv } from '../src/node/artifacts-env.ts';
+import { openBlobStore, parseBlobEnv, sharedKeyAuthorization, type BlobSettings } from '../src/node/azure-blob.ts';
 import { eachOf } from '../src/node/object-store.ts';
 import { startBlobServer, TEST_KEY, type BlobServer } from './blob-server.ts';
 
@@ -25,7 +26,6 @@ test('OA_ARTIFACTS_URL: what is refused', () => {
   const key = { OA_ARTIFACTS_KEY: TEST_KEY };
   refused(key, /needs OA_ARTIFACTS_URL/);
   refused({ ...key, OA_ARTIFACTS_URL: 'site' }, /not an address/);
-  refused({ ...key, OA_ARTIFACTS_URL: 's3://bucket/site' }, /S3, which is not supported yet/);
   refused({ ...key, OA_ARTIFACTS_URL: 'http://acme.blob.core.windows.net/site' }, /https:\/\//);
   refused({ ...key, OA_ARTIFACTS_URL: 'https://acme.blob.core.windows.net' }, /names no container/);
   refused({ ...key, OA_ARTIFACTS_URL: 'https://acme.blob.core.windows.net/Site' }, /no valid container name/);
@@ -77,7 +77,7 @@ describe('the blob store', () => {
 
   const real = process.env.OA_TEST_BLOB_URL;
   it('does so on a server that checks the signatures', { skip: !real && 'OA_TEST_BLOB_URL names no container' }, async () => {
-    const settings = parseArtifactsEnv({ OA_ARTIFACTS_URL: real!, OA_ARTIFACTS_KEY: process.env.OA_TEST_BLOB_KEY || TEST_KEY })!;
+    const settings = parseBlobEnv({ OA_ARTIFACTS_URL: real!, OA_ARTIFACTS_KEY: process.env.OA_TEST_BLOB_KEY || TEST_KEY })!;
     // A fresh emulator has no container yet.
     const url = new URL(`${settings.endpoint}/${settings.container}?restype=container`);
     const headers: Record<string, string> = { 'x-ms-version': '2023-11-03', 'x-ms-date': new Date().toUTCString() };
